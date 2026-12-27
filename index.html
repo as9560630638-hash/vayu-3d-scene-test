@@ -38,21 +38,31 @@
     }
     .minimap-title { font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #ff9c5a; margin-bottom: 4px; }
     .minimap-lap { font-size: 10.5px; color: #dfe4f0; margin-top: 4px; font-weight: 700; }
-    .stats {
-      position: fixed; left: 14px; bottom: 14px; z-index: 10;
-      background: rgba(16,13,22,0.86); border: 1px solid rgba(255,160,200,0.26);
-      border-radius: 12px; padding: 10px 14px; font-size: 11.5px; line-height: 1.55; backdrop-filter: blur(10px);
+    .speedo-box {
+      position: fixed; left: 16px; bottom: 16px; z-index: 10; width: 158px; height: 158px;
+      border-radius: 50%; background: radial-gradient(circle at 50% 42%, rgba(28,20,38,0.88), rgba(12,9,18,0.94));
+      border: 1.5px solid rgba(255,140,90,0.38); backdrop-filter: blur(12px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 0 18px rgba(255,92,138,0.12);
+      display: flex; align-items: center; justify-content: center; pointer-events: none;
     }
-    .stats strong { color: #ff9c5a; display: block; margin-bottom: 2px; }
-    .hint { color: #c7bfd2; font-size: 11px; }
-    .green { color: #7ef29d; }
-    .drift-score { color: #ffd166; font-weight: 800; }
+    .speedo-box svg { width: 100%; height: 100%; overflow: visible; }
+    #speedo-needle { transform-origin: 90px 90px; will-change: transform; }
+    .speedo-readout {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+      text-align: center; line-height: 1;
+    }
+    .speedo-num { font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: -0.02em; text-shadow: 0 0 10px rgba(255,92,138,0.45); }
+    .speedo-unit { font-size: 8.5px; font-weight: 800; color: #ff9c5a; letter-spacing: .12em; margin-top: 2px; }
+    .speedo-mode { font-size: 8px; font-weight: 800; color: #ffd166; letter-spacing: .06em; margin-top: 3px; height: 10px; }
+    .stats-hidden { display: none; }
     @media (max-width: 960px) {
       .hud-top { left: 10px; transform: none; max-width: calc(100vw - 182px); padding: 4px 7px; gap: 3px; justify-content: flex-start; }
       .hud-top button { padding: 4px 6px; font-size: 10px; }
       .minimap-box { width: 132px; right: 10px; padding: 6px 8px; }
       .minimap-box canvas { width: 114px; height: 92px; }
-      .stats { left: 10px; bottom: 10px; padding: 7px 10px; font-size: 10.5px; max-width: calc(100vw - 24px); }
+      .speedo-box { left: 12px; bottom: 12px; width: 134px; height: 134px; }
+      .speedo-readout { bottom: 16px; }
+      .speedo-num { font-size: 19px; }
     }
     .kart-popup {
       position: fixed; right: 16px; bottom: 14px; z-index: 10; width: 246px;
@@ -89,12 +99,43 @@
     <div id="lap-info" class="minimap-lap">LAP 1 · 00:00.0</div>
   </div>
 
-  <div class="stats">
-    <strong>VAYU DRIFTERS · BUDDH INTERNATIONAL CIRCUIT (BIC)</strong>
-    <div id="perf" class="green">FPS: -- | Draw Calls: -- | Tris: --</div>
-    <div id="telem">Speed: -- km/h | Drift: 0°</div>
-    <div id="drift-pts" class="drift-score">Drift Score: 0 pts · Touch WASD / Space to Drive!</div>
-    <div class="hint">W/↑ Gas · S/↓ Brake/Reverse · A/D Steer · Space Drift · Shift Nitro · Click kart</div>
+  <div class="speedo-box" aria-label="Analog Speedometer">
+    <svg viewBox="0 0 180 180">
+      <defs>
+        <linearGradient id="speedoGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#ff5c8a" />
+          <stop offset="65%" stop-color="#ff8a3d" />
+          <stop offset="100%" stop-color="#ff2e4c" />
+        </linearGradient>
+      </defs>
+      <!-- Base 270-deg track arc -->
+      <circle cx="90" cy="90" r="72" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="8" stroke-linecap="round"
+        stroke-dasharray="339.29 452.39" transform="rotate(135 90 90)" />
+      <!-- Redline danger zone arc (200-260 km/h) -->
+      <circle cx="90" cy="90" r="72" fill="none" stroke="rgba(255,46,76,0.38)" stroke-width="8" stroke-linecap="round"
+        stroke-dasharray="78.30 452.39" stroke-dashoffset="-260.99" transform="rotate(135 90 90)" />
+      <!-- Active illuminated speed arc -->
+      <circle id="speedo-arc" cx="90" cy="90" r="72" fill="none" stroke="url(#speedoGrad)" stroke-width="8" stroke-linecap="round"
+        stroke-dasharray="339.29 452.39" stroke-dashoffset="339.29" transform="rotate(135 90 90)" />
+      <g id="speedo-ticks"></g>
+      <g id="speedo-needle" style="transform: rotate(-135deg)">
+        <polygon points="88,96 92,96 90.8,26 89.2,26" fill="#ff3b5c" />
+        <polygon points="89.4,88 90.6,88 90.3,30 89.7,30" fill="#ffd8e4" />
+      </g>
+      <circle cx="90" cy="90" r="8.5" fill="#1a1424" stroke="#ff8a3d" stroke-width="2.2" />
+      <circle cx="90" cy="90" r="3" fill="#ff5c8a" />
+    </svg>
+    <div class="speedo-readout">
+      <div id="speedo-val" class="speedo-num">0</div>
+      <div class="speedo-unit">KM/H</div>
+      <div id="speedo-mode" class="speedo-mode">AUTO</div>
+    </div>
+  </div>
+
+  <div class="stats-hidden" aria-hidden="true">
+    <div id="perf"></div>
+    <div id="telem"></div>
+    <div id="drift-pts"></div>
   </div>
 
   <div id="kart-card" class="kart-popup hidden">
@@ -2243,6 +2284,44 @@
       bloomPass.setSize(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2));
     });
 
+    // Build Analog Speedometer Ticks & Initialize Gauge Elements
+    const speedoArc = document.getElementById('speedo-arc');
+    const speedoNeedle = document.getElementById('speedo-needle');
+    const speedoValEl = document.getElementById('speedo-val');
+    const speedoModeEl = document.getElementById('speedo-mode');
+    const SPEEDO_MAX = 260, SPEEDO_LEN = 339.29;
+    let needleKmh = 0;
+    {
+      const ticksG = document.getElementById('speedo-ticks');
+      const ns = 'http://www.w3.org/2000/svg';
+      for (let v = 0; v <= SPEEDO_MAX; v += 10) {
+        const major = (v % 20 === 0);
+        const rad = ((135 + (v / SPEEDO_MAX) * 270) * Math.PI) / 180;
+        const rOut = 64, rIn = major ? 54 : 58;
+        const line = document.createElementNS(ns, 'line');
+        line.setAttribute('x1', (90 + Math.cos(rad) * rIn).toFixed(1));
+        line.setAttribute('y1', (90 + Math.sin(rad) * rIn).toFixed(1));
+        line.setAttribute('x2', (90 + Math.cos(rad) * rOut).toFixed(1));
+        line.setAttribute('y2', (90 + Math.sin(rad) * rOut).toFixed(1));
+        line.setAttribute('stroke', v >= 200 ? '#ff4d6d' : (major ? '#ffeaf2' : 'rgba(255,255,255,0.38)'));
+        line.setAttribute('stroke-width', major ? '2' : '1.1');
+        ticksG.appendChild(line);
+        if (v % 40 === 0 || v === 260) {
+          const rLbl = 44;
+          const txt = document.createElementNS(ns, 'text');
+          txt.setAttribute('x', (90 + Math.cos(rad) * rLbl).toFixed(1));
+          txt.setAttribute('y', (90 + Math.sin(rad) * rLbl + 3).toFixed(1));
+          txt.setAttribute('text-anchor', 'middle');
+          txt.setAttribute('fill', v >= 200 ? '#ff708a' : '#cfc7db');
+          txt.setAttribute('font-size', '9');
+          txt.setAttribute('font-weight', '700');
+          txt.setAttribute('font-family', 'ui-monospace, Menlo, monospace');
+          txt.textContent = String(v);
+          ticksG.appendChild(txt);
+        }
+      }
+    }
+
     // Live BIC Track Mini-Map setup
     const mmCanvas = document.getElementById('minimap');
     const mmCtx = mmCanvas.getContext('2d');
@@ -2710,14 +2789,23 @@
         lastSceneTris = renderer.info.render.triangles;
       }
 
+      // Smooth 60Hz Analog Speedometer Needle & Illuminated Sweep Arc
+      const liveKmh = speedNow * 3.1;
+      needleKmh += (liveKmh - needleKmh) * Math.min(1, dt * 16);
+      const fracKmh = THREE.MathUtils.clamp(needleKmh / SPEEDO_MAX, 0, 1);
+      speedoNeedle.style.transform = `rotate(${(-135 + fracKmh * 270).toFixed(2)}deg)`;
+      speedoArc.setAttribute('stroke-dashoffset', (SPEEDO_LEN * (1 - fracKmh)).toFixed(2));
+
       fpsFrames++; fpsTimer += dt;
       if (fpsTimer >= 0.25) {
         const fps = Math.round(fpsFrames / fpsTimer);
         perfEl.textContent = `FPS: ${fps} | Draw Calls: ${lastSceneCalls} | Tris: ${lastSceneTris.toLocaleString()}`;
-        const kmh = Math.round(speedNow * 3.1);
+        const kmh = Math.round(liveKmh);
         const deg = Math.round(Math.abs(THREE.MathUtils.radToDeg(slipAngle)));
         const isReverse = vFwd < -0.5;
         const modeTxt = controlMode === 'manual' ? (isReverse ? 'REVERSE' : (handbrake ? 'MANUAL DRIFT!' : 'MANUAL RACE')) : 'AUTO DEMO';
+        speedoValEl.textContent = String(kmh);
+        speedoModeEl.textContent = isDrifting ? 'DRIFT!' : (nitro ? 'NITRO' : (isReverse ? 'REV' : (controlMode === 'manual' ? 'RACE' : 'AUTO')));
         telemEl.textContent = `Speed: ${kmh} km/h | Drift: ${deg}°${isDrifting ? ' (DRIFTING!)' : ''} | ${modeTxt}`;
         driftPtsEl.textContent = `Drift Score: ${driftScore.toLocaleString()} pts${bestLap ? ' · Best Lap: ' + bestLap.toFixed(1) + 's' : ''}`;
         const mins = Math.floor(lapTime / 60), secs = (lapTime % 60).toFixed(1).padStart(4, '0');
