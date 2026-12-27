@@ -1,0 +1,2732 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vayu Drifters — Buddh International Circuit (BIC) Spring Race</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1a1020; font-family: ui-monospace, Menlo, Consolas, monospace; color: #fff; user-select: none; }
+    #c { position: fixed; inset: 0; display: block; cursor: grab; }
+    .hud-top {
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 5px; padding: 6px 10px;
+      background: rgba(16,13,22,0.88); border: 1px solid rgba(255,140,90,0.34);
+      border-radius: 12px; backdrop-filter: blur(12px); z-index: 10; flex-wrap: wrap; justify-content: center;
+      max-width: calc(100vw - 320px);
+    }
+    .hud-top button {
+      border: 0; border-radius: 8px; padding: 5px 9px; font-family: inherit; font-size: 11.5px; font-weight: 700;
+      cursor: pointer; background: transparent; color: #e2dce8; transition: all .12s; white-space: nowrap;
+    }
+    .hud-top button.active { background: #ff5c8a; color: #fff; box-shadow: 0 0 10px rgba(255,92,138,0.45); }
+    .hud-top button.drive-manual.active { background: linear-gradient(135deg, #ff7722, #ff3b6b); color: #fff; box-shadow: 0 0 12px rgba(255,119,34,0.5); }
+    .hud-top button:hover:not(.active) { background: rgba(255,255,255,0.14); }
+    .sep { width: 1px; height: 16px; background: rgba(255,255,255,0.22); }
+    .minimap-box {
+      position: fixed; top: 12px; right: 14px; z-index: 10; width: 152px;
+      background: rgba(16,13,22,0.88); border: 1px solid rgba(255,140,90,0.34);
+      border-radius: 12px; padding: 8px 10px; backdrop-filter: blur(12px); text-align: center;
+    }
+    .minimap-title { font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #ff9c5a; margin-bottom: 4px; }
+    .minimap-lap { font-size: 10.5px; color: #dfe4f0; margin-top: 4px; font-weight: 700; }
+    .stats {
+      position: fixed; left: 14px; bottom: 14px; z-index: 10;
+      background: rgba(16,13,22,0.86); border: 1px solid rgba(255,160,200,0.26);
+      border-radius: 12px; padding: 10px 14px; font-size: 11.5px; line-height: 1.55; backdrop-filter: blur(10px);
+    }
+    .stats strong { color: #ff9c5a; display: block; margin-bottom: 2px; }
+    .hint { color: #c7bfd2; font-size: 11px; }
+    .green { color: #7ef29d; }
+    .drift-score { color: #ffd166; font-weight: 800; }
+    @media (max-width: 960px) {
+      .hud-top { left: 10px; transform: none; max-width: calc(100vw - 182px); padding: 4px 7px; gap: 3px; justify-content: flex-start; }
+      .hud-top button { padding: 4px 6px; font-size: 10px; }
+      .minimap-box { width: 132px; right: 10px; padding: 6px 8px; }
+      .minimap-box canvas { width: 114px; height: 92px; }
+      .stats { left: 10px; bottom: 10px; padding: 7px 10px; font-size: 10.5px; max-width: calc(100vw - 24px); }
+    }
+    .kart-popup {
+      position: fixed; right: 16px; bottom: 14px; z-index: 10; width: 246px;
+      background: rgba(255,255,255,0.88); color: #16161a; border: 1px solid rgba(255,255,255,0.96);
+      border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(16px);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.24); font-size: 11.5px; transition: opacity .2s, transform .2s;
+    }
+    .kart-popup.hidden { opacity: 0; pointer-events: none; transform: translateY(8px); }
+    .kart-popup .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #141418; color: #ff85a8; font-weight: 700; font-size: 10px; margin-bottom: 6px; }
+    .kart-popup .row { display: flex; justify-content: space-between; border-top: 1px solid rgba(0,0,0,0.08); padding: 4px 0; }
+    .kart-popup .row span:first-child { color: #5a5a66; }
+    .kart-popup .row span:last-child { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div id="c"></div>
+  <div class="hud-top">
+    <button id="drv-manual" class="drive-manual">Free Race (WASD)</button>
+    <button id="drv-auto" class="active">Auto Demo</button>
+    <div class="sep"></div>
+    <button id="cam-hero" class="active">Hero Chase</button>
+    <button id="cam-wide">Forza Wide</button>
+    <button id="cam-orbit">Free Orbit</button>
+    <div class="sep"></div>
+    <button id="btn-rev">Rev / Sparks</button>
+    <button id="btn-reset">Reset Grid</button>
+    <button id="fx-toggle" class="active">Bloom: ON</button>
+    <button id="snd-toggle">Sound: OFF</button>
+  </div>
+
+  <div class="minimap-box">
+    <div class="minimap-title">BUDDH INT'L CIRCUIT · BIC</div>
+    <canvas id="minimap" width="130" height="106"></canvas>
+    <div id="lap-info" class="minimap-lap">LAP 1 · 00:00.0</div>
+  </div>
+
+  <div class="stats">
+    <strong>VAYU DRIFTERS · BUDDH INTERNATIONAL CIRCUIT (BIC)</strong>
+    <div id="perf" class="green">FPS: -- | Draw Calls: -- | Tris: --</div>
+    <div id="telem">Speed: -- km/h | Drift: 0°</div>
+    <div id="drift-pts" class="drift-score">Drift Score: 0 pts · Touch WASD / Space to Drive!</div>
+    <div class="hint">W/↑ Gas · S/↓ Brake/Reverse · A/D Steer · Space Drift · Shift Nitro · Click kart</div>
+  </div>
+
+  <div id="kart-card" class="kart-popup hidden">
+    <div class="pill">RUDRA #02 · BIC SPEC</div>
+    <div class="row"><span>Circuit</span><span>Buddh Int'l (BIC)</span></div>
+    <div class="row"><span>Engine</span><span>166cc 4-Stroke</span></div>
+    <div class="row"><span>Power</span><span>16.9 PS @ 8,500 RPM</span></div>
+    <div class="row"><span>Chassis</span><span>Chromoly 85 kg</span></div>
+    <div class="row"><span>Brakes</span><span>180 mm Hydraulic</span></div>
+    <div style="margin-top:6px;font-size:10.5px;color:#555;">Click kart to toggle · WASD + Space anytime!</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+    import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    const BASE = '.';
+    const perfEl = document.getElementById('perf');
+    const telemEl = document.getElementById('telem');
+    const driftPtsEl = document.getElementById('drift-pts');
+    const lapInfoEl = document.getElementById('lap-info');
+    const kartCard = document.getElementById('kart-card');
+    const TAU = Math.PI * 2;
+    const normAngle = a => ((a % TAU) + TAU) % TAU;
+    const angleDiff = (target, current) => normAngle(target - current + Math.PI) - Math.PI;
+
+    // Seeded PRNG for deterministic procedural tree groves & placement
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // --- 1. Crisp Procedural Pixel Textures & BIC Signage ---
+    function makePixelTex(size, painter, repeatX = 1, repeatY = 1, isSRGB = true) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      painter(canvas.getContext('2d'), size);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.colorSpace = isSRGB ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      return tex;
+    }
+
+    function makeBannerTex(title, subtitle, bg = '#121622', accent = '#ff7722', stripeGreen = '#138808') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 128);
+      // India Tricolour / BIC top & bottom trim bars
+      ctx.fillStyle = accent; ctx.fillRect(0, 0, 512, 12);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 12, 512, 6);
+      ctx.fillStyle = stripeGreen; ctx.fillRect(0, 18, 512, 8);
+      ctx.fillStyle = '#ff5c8a'; ctx.fillRect(0, 116, 512, 12);
+      // Crisp frame & BIC badge pill on left
+      ctx.fillStyle = accent;
+      ctx.fillRect(14, 38, 76, 62);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 34px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('BIC', 52, 70);
+      // Main title & subtitle
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 25px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(title, 106, 58);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 17px monospace';
+      ctx.fillText(subtitle, 106, 90);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makeBrakeSignTex(label, bg = '#f5f7fa', fg = '#12151e') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128; canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#ff7722'; ctx.fillRect(0, 0, 128, 16);
+      ctx.fillStyle = '#138808'; ctx.fillRect(0, 112, 128, 16);
+      ctx.fillStyle = fg;
+      ctx.font = 'bold 54px monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, 64, 66);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const hash = (x, y) => {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return n - Math.floor(n);
+    };
+
+    const roadTex = makePixelTex(64, (ctx, s) => {
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const r = hash(x, y);
+          let v = 36 + Math.floor(r * 13);
+          const inGroove = (x >= 10 && x <= 14) || (x >= 20 && x <= 24) || (x >= 39 && x <= 43) || (x >= 49 && x <= 53);
+          if (inGroove) v -= 5;
+          if (x === 2 || x === s - 3) { ctx.fillStyle = '#f4f6fa'; }
+          else if ((x === 31 || x === 32) && (y % 16) < 9) { ctx.fillStyle = '#ffc300'; }
+          else if ((x === 21 || x === 42) && (y % 12) < 4) { ctx.fillStyle = '#7e8699'; }
+          else { ctx.fillStyle = `rgb(${v},${v + 2},${v + 8})`; }
+          if ((x < 12 || x > s - 13) && hash(x * 3, y * 7) > 0.87) {
+            ctx.fillStyle = hash(x, y * 3) > 0.5 ? '#ff7096' : '#ffb3c6';
+          }
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }, 1, 110, true);
+
+    const roadRoughTex = makePixelTex(64, (ctx, s) => {
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const n = hash(Math.floor(x / 3), Math.floor(y / 4));
+          const inGroove = (x >= 9 && x <= 15) || (x >= 19 && x <= 25) || (x >= 38 && x <= 44) || (x >= 48 && x <= 54);
+          let rough = 168 + Math.floor(hash(x, y) * 48);
+          if (inGroove) rough = 148 + Math.floor(hash(x, y) * 26);
+          if (n > 0.78 && x > 5 && x < s - 6) rough = 136;
+          ctx.fillStyle = `rgb(${rough},${rough},${rough})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }, 1, 110, false);
+
+    const grassTex = makePixelTex(32, (ctx, s) => {
+      const grassPal = ['#359622', '#44b22c', '#2d841c', '#52c434', '#3da428'];
+      const petalPal = ['#ff5c8a', '#ff85a8', '#ffb3c6', '#ffd6e0'];
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const h = hash(x, y);
+          const cluster = hash(Math.floor(x / 3), Math.floor(y / 3));
+          if (h > 0.89) {
+            ctx.fillStyle = petalPal[Math.floor(hash(x + 11, y + 5) * petalPal.length)];
+          } else {
+            ctx.fillStyle = grassPal[Math.floor(h * grassPal.length)];
+          }
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }, 150, 150, true);
+
+    // Authentic BIC Saffron / White / India-Green Curbs!
+    const curbTex = makePixelTex(24, (ctx, s) => {
+      for (let y = 0; y < s; y++) {
+        const stripe = Math.floor(y / 8) % 3;
+        for (let x = 0; x < s; x++) {
+          const noise = Math.floor((hash(x, y) - 0.5) * 12);
+          if (stripe === 0) ctx.fillStyle = `rgb(${245 + Math.min(8, noise)},${118 + noise},${32 + Math.max(0, noise)})`;
+          else if (stripe === 1) ctx.fillStyle = `rgb(${242 + Math.min(8, noise)},${244 + Math.min(8, noise)},${248 + Math.min(6, noise)})`;
+          else ctx.fillStyle = `rgb(${22 + Math.max(0, noise)},${146 + noise},${28 + Math.max(0, noise)})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }, 1, 150, true);
+
+    const checkerTex = makePixelTex(16, (ctx, s) => {
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        ctx.fillStyle = ((Math.floor(x / 2) + Math.floor(y / 2)) % 2 === 0) ? '#f6f8fa' : '#161820';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }, 4, 1, true);
+
+    const barkTex = makePixelTex(16, (ctx, s) => {
+      const pal = ['#4d3126', '#3d251c', '#5e3c2e', '#321e16'];
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        ctx.fillStyle = (x % 3 === 0) ? '#4f362c' : pal[Math.floor(hash(x, y) * pal.length)];
+        ctx.fillRect(x, y, 1, 1);
+      }
+    });
+
+    const blossomBrightTex = makePixelTex(16, (ctx, s) => {
+      const pal = ['#ff88ad', '#ffa1bf', '#ffb7cc', '#ff729a', '#ffd8e6'];
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { ctx.fillStyle = pal[Math.floor(hash(x, y) * pal.length)]; ctx.fillRect(x, y, 1, 1); }
+    });
+    const blossomDeepTex = makePixelTex(16, (ctx, s) => {
+      const pal = ['#f53d7a', '#ff528c', '#e62e6b', '#ff6d9f', '#ff85b0'];
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { ctx.fillStyle = pal[Math.floor(hash(x, y) * pal.length)]; ctx.fillRect(x, y, 1, 1); }
+    });
+    const pineBrightTex = makePixelTex(16, (ctx, s) => {
+      const pal = ['#2d8a4e', '#36a35c', '#226f3e', '#46b86d', '#1e5c33'];
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { ctx.fillStyle = pal[Math.floor(hash(x, y) * pal.length)]; ctx.fillRect(x, y, 1, 1); }
+    });
+    const goldBlossomTex = makePixelTex(16, (ctx, s) => {
+      const pal = ['#ffb703', '#ff9f1c', '#ffd166', '#fb8500', '#ffca3a'];
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { ctx.fillStyle = pal[Math.floor(hash(x, y) * pal.length)]; ctx.fillRect(x, y, 1, 1); }
+    });
+    const roofTex = makePixelTex(16, (ctx, s) => {
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        ctx.fillStyle = (y % 4 === 0) ? '#1a1d28' : (hash(x, y) > 0.5 ? '#2e3447' : '#252a38');
+        ctx.fillRect(x, y, 1, 1);
+      }
+    });
+    const stoneTex = makePixelTex(16, (ctx, s) => {
+      const pal = ['#8d92a3', '#7c8294', '#a0a5b8', '#6e7385'];
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        const mortar = (y % 4 === 0) || ((x + (Math.floor(y / 4) % 2) * 4) % 8 === 0);
+        ctx.fillStyle = mortar ? '#575b69' : pal[Math.floor(hash(x, y) * pal.length)];
+        ctx.fillRect(x, y, 1, 1);
+      }
+    });
+    const chevronTex = makePixelTex(16, (ctx, s) => {
+      ctx.fillStyle = '#1c1d24'; ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#ffbe0b';
+      for (let y = 0; y < s; y++) {
+        const off = Math.abs(y - s / 2);
+        for (let x = 0; x < s; x++) if (((x + Math.floor(off)) % 8) < 4) ctx.fillRect(x, y, 1, 1);
+      }
+    });
+
+    const texLoader = new THREE.TextureLoader();
+    const petalSpriteTex = texLoader.load(BASE + '/assets/particles/sakura_petal.png');
+    petalSpriteTex.colorSpace = THREE.SRGBColorSpace;
+    const smokeSpriteTex = texLoader.load(BASE + '/assets/particles/smoke-particles/whitePuff00.png');
+    smokeSpriteTex.colorSpace = THREE.SRGBColorSpace;
+
+    // --- 2. Renderer (Crisp 1.15x Max Resolution for Locked 60 FPS), Sky & Fast Vibrancy ---
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.92;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    document.getElementById('c').appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xd87ca2);
+    scene.fog = null;
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 1600);
+    const orbit = new OrbitControls(camera, renderer.domElement);
+    orbit.enabled = false;
+
+    const skyGeo = new THREE.SphereGeometry(1280, 48, 28);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x2854b8) },
+        midColor: { value: new THREE.Color(0xf26493) },
+        botColor: { value: new THREE.Color(0xffb48a) },
+      },
+      vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform vec3 topColor, midColor, botColor; varying vec3 vPos;
+        void main(){
+          float h = clamp(normalize(vPos).y, -0.1, 1.0);
+          vec3 col = h < 0.22 ? mix(botColor, midColor, smoothstep(-0.04, 0.22, h)) : mix(midColor, topColor, smoothstep(0.22, 0.78, h));
+          gl_FragColor = vec4(col, 1.0);
+        }`
+    });
+    const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    skyMesh.frustumCulled = false;
+    scene.add(skyMesh);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    new RGBELoader().load(BASE + '/assets/hdri/spruit_sunrise_2k.hdr', (hdr) => {
+      const env = pmrem.fromEquirectangular(hdr).texture;
+      scene.environment = env;
+      scene.environmentIntensity = 0.54;
+      hdr.dispose();
+    });
+
+    const SUN_DIR = new THREE.Vector3(-40, 52, -310).normalize();
+    const sun = new THREE.DirectionalLight(0xffd2a0, 1.56);
+    sun.position.set(35, 52, -35);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(768, 768);
+    sun.shadow.camera.near = 2; sun.shadow.camera.far = 140;
+    const sd = 34;
+    sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd;
+    sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
+    sun.shadow.bias = -0.0007;
+    scene.add(sun); scene.add(sun.target);
+    scene.add(new THREE.HemisphereLight(0xffa4c8, 0x3a5c2e, 0.78));
+    let frameIdx = 0;
+
+    const sunMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(24, 32),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.45, 1.72, 0.96), fog: false, depthWrite: false })
+    );
+    sunMesh.frustumCulled = false;
+    sunMesh.position.copy(SUN_DIR).multiplyScalar(1150);
+    scene.add(sunMesh);
+
+    // Distant Airy Lavender Mountain Silhouette
+    const fujiGroup = new THREE.Group();
+    const fujiBaseMat = new THREE.MeshLambertMaterial({ color: 0x8c72a2, fog: false });
+    const fujiMidMat = new THREE.MeshLambertMaterial({ color: 0xa884b8, fog: false });
+    const fujiSnowMat = new THREE.MeshLambertMaterial({ color: 0xffe0ee, fog: false });
+    for (const [w, h, d, y, m] of [
+      [230, 14, 65, 7, fujiBaseMat], [185, 14, 56, 20, fujiBaseMat],
+      [140, 12, 48, 32, fujiMidMat], [100, 11, 40, 42, fujiMidMat],
+      [68, 9, 32, 52, fujiSnowMat], [40, 7, 22, 60, fujiSnowMat],
+    ]) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      mesh.position.set(-70, y - 4, -460);
+      fujiGroup.add(mesh);
+    }
+    scene.add(fujiGroup);
+
+    let lastSceneCalls = 0, lastSceneTris = 0;
+    const composerTarget = new THREE.WebGLRenderTarget(
+      window.innerWidth,
+      window.innerHeight,
+      {
+        type: THREE.HalfFloatType,
+        samples: renderer.capabilities.isWebGL2 ? Math.min(2, renderer.capabilities.maxSamples || 2) : 0,
+      }
+    );
+    const composer = new EffectComposer(renderer, composerTarget);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    const renderPass = new RenderPass(scene, camera);
+    const origRender = renderPass.render.bind(renderPass);
+    renderPass.render = (r, writeBuf, readBuf, delta, maskActive) => {
+      origRender(r, writeBuf, readBuf, delta, maskActive);
+      lastSceneCalls = r.info.render.calls;
+      lastSceneTris = r.info.render.triangles;
+    };
+    composer.addPass(renderPass);
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2)),
+      0.13, 0.26, 1.95
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    // Zero-loop 1-sample sRGB Vibrancy + Peripheral Radial Motion Blur, Vignette & Micro-Chromatic Dispersion
+    const VibrancyShader = {
+      uniforms: { tDiffuse: { value: null }, uSaturation: { value: 1.24 }, uContrast: { value: 1.15 }, uSpeed: { value: 0.0 } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform sampler2D tDiffuse; uniform float uSaturation; uniform float uContrast; uniform float uSpeed; varying vec2 vUv;
+        void main() {
+          vec4 base = texture2D(tDiffuse, vUv);
+          vec3 col = base.rgb;
+          if (uSpeed > 0.01) {
+            vec2 dir = vUv - vec2(0.5, 0.48);
+            float radDist = length(dir * vec2(1.12, 1.0));
+            float edgeMask = smoothstep(0.34, 0.94, radDist);
+            float blurAmt = edgeMask * uSpeed * 0.022;
+            if (blurAmt > 0.0004) {
+              vec3 acc = col * 0.32;
+              acc += texture2D(tDiffuse, vUv - dir * blurAmt * 0.45).rgb * 0.26;
+              acc += texture2D(tDiffuse, vUv - dir * blurAmt * 0.95).rgb * 0.22;
+              acc += texture2D(tDiffuse, vUv - dir * blurAmt * 1.55).rgb * 0.20;
+              col = acc;
+              float ca = edgeMask * uSpeed * 0.0022;
+              col.r = mix(col.r, texture2D(tDiffuse, vUv - dir * (blurAmt + ca)).r, 0.55);
+              col.b = mix(col.b, texture2D(tDiffuse, vUv - dir * max(0.0, blurAmt - ca)).b, 0.55);
+            }
+            float vig = 1.0 - smoothstep(0.56, 1.06, radDist) * uSpeed * 0.20;
+            col *= vig;
+          }
+          float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+          col = mix(vec3(lum), col, uSaturation);
+          float effContrast = mix(1.0, uContrast, smoothstep(0.04, 0.30, lum));
+          col = (col - 0.5) * effContrast + 0.5;
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+        }
+      `,
+    };
+    const vibrancyPass = new ShaderPass(VibrancyShader);
+    composer.addPass(vibrancyPass);
+
+    // --- 3. Optimized Materials (Standard PBR Asphalt + Rich Emissive Sakura Pops) ---
+    const matRoad = new THREE.MeshStandardMaterial({
+      map: roadTex, roughnessMap: roadRoughTex, roughness: 0.78, metalness: 0.09, envMapIntensity: 0.62,
+    });
+    const matPitRoad = new THREE.MeshStandardMaterial({ color: 0x222632, roughness: 0.88, metalness: 0.05 });
+    const matRunoffBlue = new THREE.MeshStandardMaterial({ color: 0x1b52a4, roughness: 0.85, metalness: 0.04 });
+    const matInfieldOchre = new THREE.MeshLambertMaterial({ color: 0xc99c5e });
+    const matInfieldPad = new THREE.MeshLambertMaterial({ color: 0x3b414f });
+    const matRoofSilver = new THREE.MeshStandardMaterial({ color: 0xc2c8d2, roughness: 0.92, metalness: 0.05, envMapIntensity: 0.06 });
+    const matGlassCyan = new THREE.MeshStandardMaterial({ color: 0x4db8e6, roughness: 0.64, metalness: 0.10, emissive: 0x0b2638, emissiveIntensity: 0.16, envMapIntensity: 0.18 });
+    const matGridPaint = new THREE.MeshBasicMaterial({ color: 0xf6f8fa });
+    const matLedGreen = new THREE.MeshStandardMaterial({ color: 0x24ff78, emissive: 0x12e058, emissiveIntensity: 0.85, envMapIntensity: 0.1 });
+    const matLedAmber = new THREE.MeshStandardMaterial({ color: 0xffb822, emissive: 0xff9400, emissiveIntensity: 0.85, envMapIntensity: 0.1 });
+    const matTrackLamp = new THREE.MeshStandardMaterial({ color: 0xffeacc, emissive: 0xffb85c, emissiveIntensity: 0.95, envMapIntensity: 0.1 });
+    const matRoadLampGlow = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffaa38, emissiveIntensity: 4.5, roughness: 0.45, envMapIntensity: 0.1 });
+    const matGrass = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 });
+    const matCurb = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.65, metalness: 0.04 });
+    const matChecker = new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.6 });
+    const matBark = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.88 });
+    const matBlossomBright = new THREE.MeshStandardMaterial({ map: blossomBrightTex, roughness: 0.72, emissive: 0xff3d7a, emissiveIntensity: 0.05 });
+    const matBlossomDeep = new THREE.MeshStandardMaterial({ map: blossomDeepTex, roughness: 0.76, emissive: 0xd91c5c, emissiveIntensity: 0.06 });
+    const matPine = new THREE.MeshStandardMaterial({ map: pineBrightTex, roughness: 0.82 });
+    const matGoldTree = new THREE.MeshStandardMaterial({ map: goldBlossomTex, roughness: 0.70, emissive: 0xff8800, emissiveIntensity: 0.07 });
+    const matRoof = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.9 });
+    const matStone = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.82 });
+    const matChevron = new THREE.MeshStandardMaterial({ map: chevronTex, roughness: 0.5, emissive: 0x332200, emissiveIntensity: 0.15 });
+    const matVermilion = new THREE.MeshStandardMaterial({ color: 0xf22b44, roughness: 0.44, metalness: 0.08 });
+    const matLotusOrange = new THREE.MeshStandardMaterial({ color: 0xe85a20, roughness: 0.46, metalness: 0.12 });
+    const matSaffron = new THREE.MeshStandardMaterial({ color: 0xff7722, roughness: 0.45 });
+    const matIndiaGreen = new THREE.MeshStandardMaterial({ color: 0x138808, roughness: 0.48 });
+    const matWood = new THREE.MeshStandardMaterial({ color: 0x3b241c, roughness: 0.84 });
+    const matCream = new THREE.MeshStandardMaterial({ color: 0xe6eaf0, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.04 });
+    const matSteel = new THREE.MeshStandardMaterial({ color: 0x262c3a, roughness: 0.45, metalness: 0.6 });
+    const matGold = new THREE.MeshStandardMaterial({ color: 0xffcb3c, roughness: 0.34, metalness: 0.68, envMapIntensity: 0.65 });
+    const matLanternGlow = new THREE.MeshStandardMaterial({ color: 0xffe494, emissive: 0xff9f2e, emissiveIntensity: 4.6, roughness: 0.4 });
+    const matBarrierMetal = new THREE.MeshStandardMaterial({ color: 0xd0dae6, roughness: 0.44, metalness: 0.58, envMapIntensity: 0.55 });
+    const matBarrierSaffron = new THREE.MeshStandardMaterial({ color: 0xff6b2b, roughness: 0.52, metalness: 0.22, envMapIntensity: 0.50 });
+    const matBoostPad = new THREE.MeshStandardMaterial({ color: 0xff85a8, emissive: 0xff4d88, emissiveIntensity: 6.8, roughness: 0.35 });
+    const matStartRedLight = new THREE.MeshStandardMaterial({ color: 0xff2233, emissive: 0xff182e, emissiveIntensity: 9.5 });
+
+    // --- 4. Real Buddh International Circuit (BIC) Coordinates (Extracted from OpenStreetMap, Scaled 0.36x -> 1,834m) ---
+    const BIC_PTS = [
+      [0.0,0.0],[-0.04,-14.13],[-0.09,-28.26],[-0.13,-42.4],[-0.18,-56.53],[-0.22,-70.66],[0.0,-88.91],
+      [1.42,-93.03],[2.99,-94.95],[4.65,-95.77],[6.43,-96.03],[10.13,-95.98],[21.61,-94.16],[27.77,-93.24],
+      [32.94,-92.77],[40.73,-93.54],[45.16,-94.61],[49.74,-96.51],[54.29,-98.58],[59.73,-102.24],[64.45,-106.22],
+      [68.94,-110.28],[73.31,-114.86],[76.88,-118.85],[80.03,-123.1],[83.11,-128.31],[90.53,-142.25],[97.94,-156.19],
+      [100.05,-159.45],[101.89,-161.12],[103.61,-161.97],[104.81,-161.98],[106.08,-161.41],[107.4,-160.28],[108.79,-158.56],
+      [109.76,-156.39],[110.6,-152.44],[109.8,-141.77],[108.72,-127.54],[107.65,-113.31],[106.57,-99.08],[105.5,-84.85],
+      [104.42,-70.62],[103.35,-56.39],[102.31,-42.3],[101.28,-28.22],[100.25,-14.13],[99.21,-0.05],[98.17,14.04],
+      [97.14,28.12],[95.92,44.24],[94.71,60.35],[93.49,76.47],[92.28,92.58],[91.06,108.7],[89.66,123.5],[88.26,138.29],
+      [86.62,158.34],[84.99,178.39],[83.92,192.59],[82.86,206.8],[81.22,220.74],[79.59,234.67],[77.87,250.17],[76.14,265.67],
+      [71.27,283.03],[69.31,287.94],[68.15,289.96],[67.16,290.73],[66.12,291.21],[65.05,291.42],[63.93,291.35],
+      [62.78,291.01],[61.33,290.07],[58.73,287.77],[51.78,279.63],[42.51,268.77],[33.24,257.91],[23.98,247.05],
+      [14.71,236.19],[5.44,225.33],[-4.97,212.93],[-15.38,200.53],[-25.79,188.12],[-36.2,175.72],[-46.05,163.99],
+      [-55.9,152.26],[-61.26,147.07],[-66.99,144.67],[-72.52,143.98],[-78.74,145.59],[-85.42,148.37],[-98.76,153.91],
+      [-103.7,157.39],[-105.53,160.25],[-106.32,162.6],[-106.68,165.41],[-106.31,168.4],[-104.68,173.15],[-104.13,176.46],
+      [-104.34,178.92],[-105.51,182.99],[-110.94,194.85],[-118.19,210.68],[-125.43,226.5],[-127.79,230.57],[-130.22,233.05],
+      [-133.49,235.28],[-138.11,236.72],[-147.06,237.67],[-152.41,238.7],[-156.49,241.16],[-161.21,247.87],[-166.93,261.76],
+      [-172.65,275.65],[-178.36,289.54],[-184.08,303.43],[-191.46,321.54],[-194.01,326.43],[-197.58,331.52],[-204.77,337.45],
+      [-209.02,339.24],[-213.7,340.69],[-221.89,341.18],[-226.58,340.39],[-230.97,339.08],[-236.1,336.17],[-240.51,332.5],
+      [-243.62,328.67],[-246.54,324.32],[-249.52,318.25],[-252.15,311.08],[-253.34,305.38],[-254.29,299.12],[-254.4,294.55],
+      [-254.16,289.2],[-252.88,282.66],[-249.6,276.35],[-244.39,271.52],[-235.94,267.95],[-221.97,263.36],[-215.26,261.06],
+      [-209.22,258.11],[-203.62,254.45],[-196.18,248.65],[-183.91,238.33],[-171.63,228.02],[-159.36,217.7],[-154.98,213.81],
+      [-150.43,207.37],[-148.32,200.85],[-148.59,192.07],[-153.35,178.83],[-156.92,168.9],[-156.7,162.26],[-152.48,152.27],
+      [-146.84,138.95],[-141.21,125.64],[-135.57,112.32],[-129.94,99.0],[-123.65,85.26],[-116.78,78.01],[-111.48,75.11],
+      [-105.23,74.12],[-99.03,75.12],[-93.44,78.18],[-89.37,82.38],[-79.78,93.87],[-70.19,105.36],[-60.59,116.86],
+      [-51.0,128.35],[-41.41,139.84],[-28.46,153.88],[-19.39,162.5],[-14.24,166.32],[-11.1,167.72],[-8.25,167.97],
+      [-5.87,167.47],[-3.97,166.22],[-2.55,164.57],[-1.14,161.5],[-0.66,147.46],[-0.63,132.83],[-0.59,118.19],
+      [-0.56,103.56],[-0.47,88.53],[-0.37,73.5],[-0.28,58.47],[-0.19,43.44],[-0.09,28.41],[0.0,13.38],[0.05,5.36]
+    ];
+
+    const circuit = new THREE.CatmullRomCurve3(
+      BIC_PTS.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+      true, 'centripetal', 0.5
+    );
+    const TOTAL_LEN = circuit.getLength();
+    const SAMPLES = 480;
+    const HALF_W = 5.4; // 10.8m wide BIC asphalt track
+
+    // Precomputed Track Frames for O(1) nearest-segment lookup & physics
+    const trackFrames = new Array(SAMPLES);
+    for (let i = 0; i < SAMPLES; i++) {
+      const u = i / SAMPLES;
+      const pos = circuit.getPointAt(u);
+      const tan = circuit.getTangentAt(u).normalize();
+      const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+      const t0 = ((i - 3 + SAMPLES) % SAMPLES) / SAMPLES;
+      const t1 = ((i + 3) % SAMPLES) / SAMPLES;
+      const tg0 = circuit.getTangentAt(t0);
+      const tg1 = circuit.getTangentAt(t1);
+      const curv = (tg0.z * tg1.x - tg0.x * tg1.z) * 28.0;
+      trackFrames[i] = { i, u, pos, tan, right, curv };
+    }
+
+    function getTrackFrame(u) {
+      const nu = ((u % 1) + 1) % 1;
+      const fi = nu * SAMPLES;
+      const idx = Math.floor(fi) % SAMPLES;
+      const nextIdx = (idx + 1) % SAMPLES;
+      const frac = fi - Math.floor(fi);
+      const a = trackFrames[idx], b = trackFrames[nextIdx];
+      return {
+        pos: a.pos.clone().lerp(b.pos, frac),
+        tan: a.tan.clone().lerp(b.tan, frac).normalize(),
+        right: a.right.clone().lerp(b.right, frac).normalize(),
+        curv: a.curv * (1 - frac) + b.curv * frac,
+      };
+    }
+
+    function distToTrackSq(px, pz) {
+      let minSq = Infinity;
+      for (let i = 0; i < SAMPLES; i++) {
+        const p = trackFrames[i].pos;
+        const dx = px - p.x, dz = pz - p.z;
+        const sq = dx * dx + dz * dz;
+        if (sq < minSq) minSq = sq;
+      }
+      return minSq;
+    }
+    const SAFE_SHOULDER_SQ = (HALF_W + 2.0) ** 2; // 7.4m min clear from ALL neighboring curves!
+    const ROAD_NO_BUILD_SQ = (HALF_W + 1.45) ** 2; // 6.85m strict road+curb exclusion corridor
+
+    function findNearestFrame(px, pz, hintIdx = -1) {
+      let bestIdx = 0, bestD2 = Infinity;
+      const scan = (from, count) => {
+        for (let k = 0; k < count; k++) {
+          const i = (from + k + SAMPLES) % SAMPLES;
+          const p = trackFrames[i].pos;
+          const d2 = (px - p.x) * (px - p.x) + (pz - p.z) * (pz - p.z);
+          if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
+        }
+      };
+      if (hintIdx >= 0) {
+        scan(hintIdx - 32, 65);
+        if (bestD2 > 22 * 22) scan(0, SAMPLES);
+      } else {
+        scan(0, SAMPLES);
+      }
+      const f = trackFrames[bestIdx];
+      const dx = px - f.pos.x, dz = pz - f.pos.z;
+      const signedLat = dx * f.right.x + dz * f.right.z;
+      return { idx: bestIdx, frame: f, dist: Math.sqrt(bestD2), signedLat };
+    }
+
+    // Build closed ribbon geometry
+    function buildClosedRibbon(innerOff, outerOff, yIn, yOut, uLeft, uRight, vRepeat, mat) {
+      const pos = [], norm = [], uv = [], idx = [];
+      for (let i = 0; i <= SAMPLES; i++) {
+        const f = trackFrames[i % SAMPLES];
+        const pL = f.pos.clone().addScaledVector(f.right, innerOff);
+        const pR = f.pos.clone().addScaledVector(f.right, outerOff);
+        pos.push(pL.x, yIn, pL.z, pR.x, yOut, pR.z);
+        norm.push(0, 1, 0, 0, 1, 0);
+        const v = (i / SAMPLES) * vRepeat;
+        uv.push(uLeft, v, uRight, v);
+        if (i < SAMPLES) {
+          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+          idx.push(a, b, c, b, d, c);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat);
+      m.receiveShadow = true;
+      return m;
+    }
+
+    function buildPartialRibbon(uStart, uSpan, segs, innerOff, outerOff, y, mat) {
+      const pos = [], norm = [], uv = [], idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const f = getTrackFrame(uStart + (i / segs) * uSpan);
+        const pL = f.pos.clone().addScaledVector(f.right, innerOff);
+        const pR = f.pos.clone().addScaledVector(f.right, outerOff);
+        pos.push(pL.x, y, pL.z, pR.x, y, pR.z);
+        norm.push(0, 1, 0, 0, 1, 0);
+        uv.push(0, i / segs, 1, i / segs);
+        if (i < segs) {
+          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+          idx.push(a, b, c, b, d, c);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      const m = new THREE.Mesh(g, mat);
+      m.receiveShadow = true;
+      return m;
+    }
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), matGrass);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(-70, -0.02, 95);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // BIC Road Surface + Saffron/White/Green Curbs + FIA Blue Run-off Zones + Pit Lane Apron + Lightweight Rails
+    const RAIL_OFF = HALF_W + 3.4;
+    scene.add(buildClosedRibbon(-HALF_W, HALF_W, 0.02, 0.02, 0, 1, 1, matRoad));
+    scene.add(buildClosedRibbon(-HALF_W - 0.85, -HALF_W, 0.13, 0.03, 0, 0.5, 1, matCurb));
+    scene.add(buildClosedRibbon(HALF_W, HALF_W + 0.85, 0.03, 0.13, 0, 0.5, 1, matCurb));
+
+    // Pit Lane parallel tarmac along Pit Straight (-side, separated by Pit Wall)
+    scene.add(buildPartialRibbon(0.945, 0.088, 28, -HALF_W - 7.8, -HALF_W - 2.6, 0.015, matPitRoad));
+    // Clean Wide FIA Blue Asphalt Run-Off Aprons outside key BIC corners
+    for (const [u0, span, inO, outO] of [
+      [0.036, 0.036, -HALF_W - 4.5, -HALF_W - 0.85], // T1 outer
+      [0.114, 0.032, -HALF_W - 4.2, -HALF_W - 0.85], // T3 bowl
+      [0.362, 0.034, -HALF_W - 4.5, -HALF_W - 0.85], // T4 hairpin
+      [0.610, 0.082, HALF_W + 0.85, HALF_W + 4.5],   // T10-11 Parabolica
+      [0.892, 0.034, -HALF_W - 4.2, -HALF_W - 0.85], // T16 exit
+    ]) {
+      scene.add(buildPartialRibbon(u0, span, 16, inO, outO, 0.012, matRunoffBlue));
+    }
+
+    for (const sx of [-1, 1]) {
+      // Split guardrails cleanly wherever tight hairpin inside shoulders fold onto neighboring road!
+      const segs = [[]];
+      for (let i = 0; i <= 240; i++) {
+        const f = getTrackFrame(i / 240);
+        const pt = f.pos.clone().addScaledVector(f.right, sx * RAIL_OFF).add(new THREE.Vector3(0, 0.65, 0));
+        if (distToTrackSq(pt.x, pt.z) >= SAFE_SHOULDER_SQ) {
+          segs[segs.length - 1].push(pt);
+        } else if (segs[segs.length - 1].length > 0) {
+          segs.push([]);
+        }
+      }
+      for (const pts of segs) {
+        if (pts.length < 3) continue;
+        const railCurve = new THREE.CatmullRomCurve3(pts, false);
+        scene.add(new THREE.Mesh(
+          new THREE.TubeGeometry(railCurve, Math.max(8, Math.floor(pts.length * 1.1)), 0.16, 4, false),
+          sx < 0 ? matBarrierMetal : matBarrierSaffron
+        ));
+      }
+    }
+
+    // --- 5. Spatial Sector THREE.LOD Geometry Merger + Iconic BIC Architecture, Banners & 3 Tree Species ---
+    function mergeBucketsIntoGroup(buckets, castShadow, frustumCull = true) {
+      const grp = new THREE.Group();
+      for (const [mat, geos] of buckets.entries()) {
+        if (!geos.length) continue;
+        const merged = mergeGeometries(geos, false);
+        geos.forEach(g => g.dispose());
+        merged.computeBoundingSphere();
+        const mesh = new THREE.Mesh(merged, mat);
+        mesh.castShadow = castShadow; mesh.receiveShadow = false;
+        mesh.frustumCulled = frustumCull;
+        grp.add(mesh);
+      }
+      return grp;
+    }
+
+    function createMerger(castShadow = true) {
+      const buckets = new Map();
+      const box = new THREE.BoxGeometry(1, 1, 1);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+      return {
+        add(w, h, d, x, y, z, mat, rx = 0, ry = 0, rz = 0, parentMatrix = null) {
+          if (!buckets.has(mat)) buckets.set(mat, []);
+          const g = box.clone();
+          p.set(x, y, z); e.set(rx, ry, rz); q.setFromEuler(e); s.set(w, h, d);
+          m4.compose(p, q, s);
+          if (parentMatrix) m4.premultiply(parentMatrix);
+          g.applyMatrix4(m4);
+          buckets.get(mat).push(g);
+        },
+        build() { return mergeBucketsIntoGroup(buckets, castShadow, true); }
+      };
+    }
+
+    // Real-game spatial chunking (110m grid) with native THREE.LOD:
+    // LOD0 (<95m): full track detail | LOD1 (95-248m): coarse architectural forms only | LOD2 (>=248m): culled in fog
+    function createSpatialMerger(castShadow = true, cellSize = 110) {
+      const cells = new Map();
+      const box = new THREE.BoxGeometry(1, 1, 1);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+      return {
+        add(w, h, d, x, y, z, mat, rx = 0, ry = 0, rz = 0, parentMatrix = null) {
+          p.set(x, y, z); e.set(rx, ry, rz); q.setFromEuler(e); s.set(w, h, d);
+          m4.compose(p, q, s);
+          if (parentMatrix) m4.premultiply(parentMatrix);
+          const wx = m4.elements[12], wy = m4.elements[13], wz = m4.elements[14];
+          // Strict geometric road-corridor guard: block ANY non-road/non-bridge structure overlapping tarmac/curbs!
+          if (Math.max(w, h, d) >= 0.45 && (wy - h * 0.5) < 4.2 && (wy + h * 0.5) > 0.05) {
+            if (distToTrackSq(wx, wz) < ROAD_NO_BUILD_SQ) return;
+            if (Math.max(w, d) > 3.2) {
+              const ux = m4.elements[0] * 0.48, uz = m4.elements[2] * 0.48;
+              const vx = m4.elements[8] * 0.48, vz = m4.elements[10] * 0.48;
+              for (const [cxOff, czOff] of [
+                [ux + vx, uz + vz], [ux - vx, uz - vz], [-ux + vx, -uz + vz], [-ux - vx, -uz - vz],
+                [vx * 0.65, vz * 0.65], [-vx * 0.65, -vz * 0.65], [ux, uz], [-ux, -uz],
+              ]) {
+                if (distToTrackSq(wx + cxOff, wz + czOff) < ROAD_NO_BUILD_SQ) return;
+              }
+            }
+          }
+          const cx = Math.floor(wx / cellSize), cz = Math.floor(wz / cellSize);
+          const key = cx + ',' + cz;
+          let cell = cells.get(key);
+          if (!cell) {
+            cell = { cx: (cx + 0.5) * cellSize, cz: (cz + 0.5) * cellSize, lod0: new Map(), lod1: new Map() };
+            cells.set(key, cell);
+          }
+          m4.elements[12] -= cell.cx;
+          m4.elements[14] -= cell.cz;
+          const g0 = box.clone();
+          g0.applyMatrix4(m4);
+          if (!cell.lod0.has(mat)) cell.lod0.set(mat, []);
+          cell.lod0.get(mat).push(g0);
+
+          if (mat === matRoadLampGlow || Math.max(w, h, d) >= 2.25 || h >= 3.0) {
+            const g1 = g0.clone();
+            if (!cell.lod1.has(mat)) cell.lod1.set(mat, []);
+            cell.lod1.get(mat).push(g1);
+          }
+        },
+        build() {
+          const root = new THREE.Group();
+          for (const cell of cells.values()) {
+            const lod = new THREE.LOD();
+            lod.position.set(cell.cx, 0, cell.cz);
+            lod.addLevel(mergeBucketsIntoGroup(cell.lod0, castShadow, true), 0);
+            lod.addLevel(mergeBucketsIntoGroup(cell.lod1, false, true), 115);
+            root.add(lod);
+          }
+          return root;
+        }
+      };
+    }
+
+    const staticMerger = createSpatialMerger(true, 110);
+    const sceneryMerger = createSpatialMerger(false, 110);
+    const bannerGroup = new THREE.Group();
+    scene.add(bannerGroup);
+
+    // Crisp India Tricolour Flag Texture (towering stadium flags + eye-level trackside banners)
+    const indiaFlagTex = (() => {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ff7722'; ctx.fillRect(0, 0, 256, 53);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 53, 256, 54);
+      ctx.fillStyle = '#138808'; ctx.fillRect(0, 107, 256, 53);
+      ctx.strokeStyle = '#0a2278'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(128, 80, 20, 0, TAU); ctx.stroke();
+      ctx.fillStyle = '#0a2278';
+      ctx.beginPath(); ctx.arc(128, 80, 4, 0, TAU); ctx.fill();
+      for (let a = 0; a < 12; a++) {
+        const ang = (a / 12) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(128 - Math.cos(ang) * 19, 80 - Math.sin(ang) * 19);
+        ctx.lineTo(128 + Math.cos(ang) * 19, 80 + Math.sin(ang) * 19);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    })();
+    const matIndiaFlag = new THREE.MeshStandardMaterial({ map: indiaFlagTex, emissiveMap: indiaFlagTex, emissive: 0xffffff, emissiveIntensity: 0.28, side: THREE.DoubleSide, roughness: 0.75, envMapIntensity: 0.12 });
+
+    // Spatial 110m LOD bucket for ALL India Flags (keeps 55+ waving flags down to ~1-3 draw calls!)
+    const flagCells = new Map();
+    const flagUnitPlane = new THREE.PlaneGeometry(1, 1);
+    function addFlagWorld(wx, wz, poleH, fw, fh, flagRot) {
+      if (distToTrackSq(wx, wz) < (HALF_W + 2.6) ** 2) return;
+      if (distToTrackSq(wx + Math.cos(flagRot) * fw, wz - Math.sin(flagRot) * fw) < SAFE_SHOULDER_SQ) return;
+      const poleYaw = flagRot;
+      const pm = new THREE.Matrix4().compose(new THREE.Vector3(wx, 0, wz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, poleYaw, 0)), new THREE.Vector3(1, 1, 1));
+      const poleW = Math.max(0.16, poleH * 0.017);
+      sceneryMerger.add(poleW, poleH, poleW, 0, poleH * 0.5, 0, matCream, 0, 0, 0, pm);
+      sceneryMerger.add(poleW * 2.1, 0.32, poleW * 2.1, 0, 0.16, 0, matSaffron, 0, 0, 0, pm);
+      sceneryMerger.add(poleW * 1.85, poleW * 1.85, poleW * 1.85, 0, poleH + poleW * 0.65, 0, matGold, 0, 0, 0, pm);
+
+      const cellSize = 110;
+      const cx = Math.floor(wx / cellSize), cz = Math.floor(wz / cellSize);
+      const key = cx + ',' + cz;
+      let cell = flagCells.get(key);
+      if (!cell) {
+        cell = { cx: (cx + 0.5) * cellSize, cz: (cz + 0.5) * cellSize, lod0: [], lod1: [] };
+        flagCells.set(key, cell);
+      }
+      const fx = (wx - cell.cx) + Math.cos(flagRot) * (fw * 0.5);
+      const fz = (wz - cell.cz) - Math.sin(flagRot) * (fw * 0.5);
+      const fm = new THREE.Matrix4().compose(
+        new THREE.Vector3(fx, poleH - fh * 0.54, fz),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, flagRot, 0)),
+        new THREE.Vector3(fw, fh, 1)
+      );
+      const g0 = flagUnitPlane.clone();
+      g0.applyMatrix4(fm);
+      cell.lod0.push(g0);
+      if (poleH >= 9.0) {
+        cell.lod1.push(g0.clone());
+      }
+    }
+
+    function placeIndiaFlag(u, latOff, poleH = 17.5, fw = 6.8, fh = 4.2, windBias = 0.28) {
+      const f = getTrackFrame(u);
+      const pos = f.pos.clone().addScaledVector(f.right, latOff);
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      // Point cloth outward from track (+right if latOff >= 0, -right if latOff < 0)
+      const outward = latOff >= 0 ? Math.PI : 0;
+      addFlagWorld(pos.x, pos.z, poleH, fw, fh, yaw + outward + windBias);
+    }
+
+    function buildFlagLODs() {
+      for (const cell of flagCells.values()) {
+        const lod = new THREE.LOD();
+        lod.position.set(cell.cx, 0, cell.cz);
+        const m0 = mergeGeometries(cell.lod0, false);
+        cell.lod0.forEach(g => g.dispose());
+        m0.computeBoundingSphere();
+        const mesh0 = new THREE.Mesh(m0, matIndiaFlag);
+        mesh0.frustumCulled = true;
+        lod.addLevel(mesh0, 0);
+        if (cell.lod1.length) {
+          const m1 = mergeGeometries(cell.lod1, false);
+          cell.lod1.forEach(g => g.dispose());
+          m1.computeBoundingSphere();
+          const mesh1 = new THREE.Mesh(m1, matIndiaFlag);
+          mesh1.frustumCulled = true;
+          lod.addLevel(mesh1, 145);
+        }
+        bannerGroup.add(lod);
+      }
+      flagUnitPlane.dispose();
+    }
+
+    // Helper for crisp self-illuminated BIC signage boards (protrudes cleanly past gantry trusses!)
+    function addBannerPlane(u, latOff, y, w, h, title, subtitle, bg, accent, yawOffset = 0, depth = 0.78) {
+      const f = getTrackFrame(u);
+      const pos = f.pos.clone().addScaledVector(f.right, latOff);
+      pos.y = y;
+      const yaw = Math.atan2(f.tan.x, f.tan.z) + yawOffset;
+      const tex = makeBannerTex(title, subtitle, bg, accent);
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.58, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.10,
+      });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), mat);
+      mesh.rotation.y = yaw;
+      const plod = new THREE.LOD();
+      plod.position.copy(pos);
+      plod.addLevel(mesh, 0);
+      bannerGroup.add(plod);
+    }
+
+    // Towering Mega-Billboard with FULL Buddh International Circuit Map + Corner Sector Marker!
+    function placeBICMapMegaBillboard(u, side, sectorName, sectorSub) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 768; canvas.height = 320;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#101420'; ctx.fillRect(0, 0, 768, 320);
+      // Tricolour & Racing Trim Borders
+      ctx.fillStyle = '#ff7722'; ctx.fillRect(0, 0, 768, 16);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 16, 768, 8);
+      ctx.fillStyle = '#138808'; ctx.fillRect(0, 24, 768, 10);
+      ctx.fillStyle = '#ff3b7f'; ctx.fillRect(0, 304, 768, 16);
+
+      // Left Map Panel Card showing Real BIC Track Layout + Glowing Sector Dot
+      ctx.fillStyle = '#171d2e';
+      ctx.fillRect(22, 50, 260, 238);
+      ctx.strokeStyle = 'rgba(255,156,90,0.6)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(22, 50, 260, 238);
+
+      const bxs = BIC_PTS.map(p => p[0]), bzs = BIC_PTS.map(p => p[1]);
+      const bMinX = Math.min(...bxs) - 18, bMaxX = Math.max(...bxs) + 18;
+      const bMinZ = Math.min(...bzs) - 18, bMaxZ = Math.max(...bzs) + 18;
+      const ms = Math.min(220 / (bMaxX - bMinX), 198 / (bMaxZ - bMinZ));
+      const mx0 = 22 + (260 - (bMaxX - bMinX) * ms) / 2;
+      const my0 = 50 + (238 - (bMaxZ - bMinZ) * ms) / 2;
+      ctx.beginPath();
+      trackFrames.forEach((tf, idx) => {
+        const px = mx0 + (tf.pos.x - bMinX) * ms, py = my0 + (tf.pos.z - bMinZ) * ms;
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 10; ctx.stroke();
+      ctx.strokeStyle = '#ff7722'; ctx.lineWidth = 5; ctx.stroke();
+      // Glowing marker dot for THIS billboard's corner on BIC
+      const mf = getTrackFrame(u).pos;
+      const dotX = mx0 + (mf.x - bMinX) * ms, dotY = my0 + (mf.z - bMinZ) * ms;
+      ctx.beginPath(); ctx.arc(dotX, dotY, 10, 0, TAU); ctx.fillStyle = '#ff2a70'; ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
+
+      // Right Giant Headline Text
+      ctx.fillStyle = '#ff7722';
+      ctx.font = 'bold 26px monospace';
+      ctx.fillText('BIC · GREATER NOIDA · INDIA · 5.125 KM', 306, 90);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 40px monospace';
+      ctx.fillText('BUDDH INT\'L CIRCUIT', 306, 146);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 30px monospace';
+      ctx.fillText(sectorName, 306, 210);
+      ctx.fillStyle = '#8ef5b0';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(sectorSub, 306, 254);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.56, roughness: 0.78, envMapIntensity: 0.10 });
+
+      const f = getTrackFrame(u);
+      const latOff = side * (RAIL_OFF + 6.8);
+      const yaw = Math.atan2(f.tan.x, f.tan.z) - side * 0.34;
+      const pos = f.pos.clone().addScaledVector(f.right, latOff);
+      const pm = new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      for (const sx of [-4.6, 4.6]) {
+        staticMerger.add(0.45, 5.2, 0.45, sx, 2.6, 0, matSteel, 0, 0, 0, pm);
+      }
+      const board = new THREE.Mesh(new THREE.BoxGeometry(13.5, 5.6, 0.55), mat);
+      board.rotation.y = yaw;
+      const mblod = new THREE.LOD();
+      mblod.position.set(pos.x, 6.2, pos.z);
+      mblod.addLevel(board, 0);
+      bannerGroup.add(mblod);
+    }
+
+    function placeBICGantry(u, title, subtitle, isStartFinish = false) {
+      const f = getTrackFrame(u);
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(f.pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      const span = HALF_W + 2.4;
+      for (const sx of [-1, 1]) {
+        staticMerger.add(0.95, 7.6, 0.95, sx * span, 3.8, 0, matCream, 0, 0, 0, pm);
+        staticMerger.add(1.3, 0.45, 1.3, sx * span, 0.22, 0, matSaffron, 0, 0, 0, pm);
+        staticMerger.add(1.1, 0.35, 1.1, sx * span, 7.7, 0, matIndiaGreen, 0, 0, 0, pm);
+      }
+      // Clean white/tricolour BIC gantry arch spanning across the track (matching BIC photo!)
+      staticMerger.add(span * 2 + 1.0, 2.35, 0.42, 0, 6.45, 0, matCream, 0, 0, 0, pm);
+      staticMerger.add(span * 2 + 1.2, 0.22, 0.86, 0, 7.65, 0, matSaffron, 0, 0, 0, pm);
+      staticMerger.add(span * 2 + 1.2, 0.22, 0.86, 0, 5.25, 0, matIndiaGreen, 0, 0, 0, pm);
+      if (isStartFinish) {
+        for (let k = -2; k <= 2; k++) {
+          staticMerger.add(0.42, 0.42, 0.96, k * 0.95, 4.78, 0, matStartRedLight, 0, 0, 0, pm);
+        }
+        staticMerger.add(HALF_W * 2, 0.03, 1.6, 0, 0.025, 0, matChecker, 0, 0, 0, pm);
+      }
+      addBannerPlane(u, 0, 6.45, span * 2 - 0.8, 2.05, title, subtitle, '#151b2a', '#ff7722', 0, 0.78);
+    }
+
+    // Cheering Voxel Spectator Crowd Collector + Dynamic Tree Exclusions
+    const standCrowds = [];
+    const standExclusions = [];
+    const crowdPalette = [0x3c5a80, 0xc46848, 0xe2ddd4, 0x587454, 0xc8a458, 0x995866];
+    const crowdRng = mulberry32(1947);
+
+    // Authentic Single & Double-Decker BIC Open-End Staircase Bowl (angled toward oncoming traffic!)
+    function placeBICGrandstand(uCenter, sideSign, length, tiers, title, subtitle, isDoubleDeck = false, yawOff = 0) {
+      const f = getTrackFrame(uCenter);
+      const lowRows = isDoubleDeck ? 5 : Math.max(6, tiers + 2);
+      const upRows = isDoubleDeck ? 4 : 0;
+      const totalRows = lowRows + upRows;
+      const stepD = 1.15, stepRise = 0.68, baseY = 1.15;
+      const totalD = totalRows * stepD + (isDoubleDeck ? 1.4 : 0);
+      const halfD = totalD / 2;
+      const safeClear = HALF_W + 7.8 + Math.abs(Math.sin(yawOff)) * (length * 0.5);
+      const dist = safeClear + halfD;
+      const pos = f.pos.clone().addScaledVector(f.right, sideSign * dist);
+      const yaw = Math.atan2(f.tan.x, f.tan.z) + yawOff;
+      const pm = new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      const outX = -sideSign;
+      const standSpecs = [];
+      standExclusions.push({ inv: pm.clone().invert(), hx: halfD + 4.5, hz: length * 0.5 + 3.5 });
+
+      // Concrete foundation & low front terrace wall so ALL seating rows stay clearly visible from road level!
+      sceneryMerger.add(totalD + 2.4, 0.85, length, outX * 0.5, 0.42, 0, matStone, 0, 0, 0, pm);
+      sceneryMerger.add(0.55, baseY + 0.15, length, -outX * (halfD + 0.35), (baseY + 0.15) / 2, 0, matCream, 0, 0, 0, pm);
+      sceneryMerger.add(0.65, 0.24, length + 0.2, -outX * (halfD + 0.35), baseY + 0.25, 0, matSaffron, 0, 0, 0, pm);
+
+      const aisles = [];
+      const nAisles = Math.max(2, Math.floor((length - 8) / 13) + 1);
+      for (let a = 0; a < nAisles; a++) {
+        aisles.push(-length / 2 + 6.0 + (a / Math.max(1, nAisles - 1)) * (length - 12));
+      }
+
+      // Build Lower & Upper Staircase Bowls cleanly separated by Mid-Deck VIP Glass Gallery when isDoubleDeck!
+      let curX = -outX * halfD;
+      let curY = baseY;
+      for (let r = 0; r < totalRows; r++) {
+        if (isDoubleDeck && r === lowRows) {
+          // Iconic BIC Mid-Level Continuous Glass VIP Hospitality Concourse Gallery!
+          const gX = curX + outX * 0.65;
+          sceneryMerger.add(2.0, curY + 2.0, length - 1.2, gX, (curY + 2.0) / 2, 0, matCream, 0, 0, 0, pm);
+          sceneryMerger.add(2.2, 1.85, length - 2.0, gX - outX * 0.25, curY + 1.15, 0, matGlassCyan, 0, 0, 0, pm);
+          curX += outX * 1.4;
+          curY += 2.1;
+        }
+        const rx = curX + outX * (0.5 * stepD);
+        const topY = curY;
+        const seatMat = (r % 3 === 0) ? matSaffron : (r % 3 === 1 ? matCream : matIndiaGreen);
+        sceneryMerger.add(stepD + 0.04, topY, length - 1.4, rx, topY / 2, 0, matStone, 0, 0, 0, pm);
+        sceneryMerger.add(stepD * 0.72, 0.22, length - 1.6, rx + outX * 0.14, topY + 0.11, 0, seatMat, 0, 0, 0, pm);
+
+        for (let zs = -length / 2 + 2.4; zs <= length / 2 - 2.4; zs += 1.65) {
+          if (aisles.some(az => Math.abs(zs - az) < 1.25)) continue;
+          if (crowdRng() < 0.16) continue;
+          const localFan = new THREE.Vector3(rx, topY + 0.22, zs + (crowdRng() - 0.5) * 0.28).applyMatrix4(pm);
+          standSpecs.push({
+            lx: localFan.x - pos.x, ly: localFan.y, lz: localFan.z - pos.z,
+            yaw: yaw + (sideSign > 0 ? Math.PI / 2 : -Math.PI / 2),
+            col: crowdPalette[Math.floor(crowdRng() * crowdPalette.length)], ph: crowdRng() * TAU,
+          });
+        }
+        for (const az of aisles) {
+          sceneryMerger.add(stepD * 0.52, 0.34, 1.55, rx - outX * stepD * 0.25, topY + 0.17, az, matCream, 0, 0, 0, pm);
+          sceneryMerger.add(stepD * 0.52, 0.34, 1.55, rx + outX * stepD * 0.25, topY + 0.48, az, matCream, 0, 0, 0, pm);
+        }
+        curX += outX * stepD;
+        curY += stepRise;
+      }
+      if (standSpecs.length) standCrowds.push({ center: pos.clone(), specs: standSpecs });
+
+      // Back Enclosing Wall + Open-Side Terraces + High Cantilevered Roof + Jumbo-Trons (zero opaque end blinders!)
+      const backTopY = curY;
+      const hallH = backTopY + 4.2;
+      const backX = outX * (halfD + 1.1);
+      sceneryMerger.add(1.3, hallH, length, backX, hallH / 2, 0, matCream, 0, 0, 0, pm);
+      if (!isDoubleDeck) {
+        sceneryMerger.add(1.8, 2.0, length - 4.0, backX - outX * 0.9, backTopY + 1.1, 0, matGlassCyan, 0, 0, 0, pm);
+      } else {
+        for (const jz of [-length * 0.24, length * 0.24]) {
+          sceneryMerger.add(0.45, 2.8, 6.2, backX - outX * 0.85, backTopY + 1.65, jz, matSteel, 0, 0, 0, pm);
+          sceneryMerger.add(0.55, 2.2, 5.4, backX - outX * 0.95, backTopY + 1.65, jz, matGlassCyan, 0, 0, 0, pm);
+        }
+      }
+      // Open-end sleek corner columns + low saffron safety rail (keeps seating bowls visible at shallow road angles!)
+      for (const ez of [-(length / 2 - 0.55), (length / 2 - 0.55)]) {
+        sceneryMerger.add(0.75, hallH, 0.75, backX, hallH / 2, ez, matCream, 0, 0, 0, pm);
+        sceneryMerger.add(0.55, baseY + 0.9, 0.55, -outX * halfD, (baseY + 0.9) / 2, ez, matCream, 0, 0, 0, pm);
+        const slopeLen = Math.hypot(totalD, backTopY - baseY);
+        const slopeAng = outX * Math.atan2(backTopY - baseY, totalD);
+        sceneryMerger.add(slopeLen, 0.28, 0.35, 0, (baseY + backTopY) * 0.5 + 0.55, ez, matSaffron, 0, 0, slopeAng, pm);
+      }
+      for (const az of aisles) {
+        const slopeLen = Math.hypot(totalD, backTopY - baseY);
+        const slopeAng = outX * Math.atan2(backTopY - baseY, totalD);
+        sceneryMerger.add(slopeLen, 0.12, 0.12, 0, (baseY + backTopY) * 0.5 + 0.95, az, matGold, 0, 0, slopeAng, pm);
+      }
+      for (let p = -length / 2 + 5; p <= length / 2 - 5; p += 12) {
+        sceneryMerger.add(0.85, hallH + 0.8, 0.85, backX, (hallH + 0.8) / 2, p, matCream, 0, 0, 0, pm);
+        sceneryMerger.add(totalD + 2.6, 0.55, 11.4, -outX * 0.1, hallH + 0.5, p, matRoofSilver, 0, 0, -outX * 0.13, pm);
+        sceneryMerger.add(totalD + 0.6, 0.42, 6.2, outX * 0.4, hallH + 1.1, p, isDoubleDeck ? matLotusOrange : matSteel, 0, 0, -outX * 0.13, pm);
+      }
+      // Roof Marquee aligned dynamically to angled pm transform
+      const bWorld = new THREE.Vector3(-outX * (halfD - 0.3), hallH + 1.45, 0).applyMatrix4(pm);
+      const bTex = makeBannerTex(title, subtitle, '#141926', '#ff6b2b');
+      const bMat = new THREE.MeshStandardMaterial({ map: bTex, emissiveMap: bTex, emissive: 0xffffff, emissiveIntensity: 0.58, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.10 });
+      const bMesh = new THREE.Mesh(new THREE.BoxGeometry(Math.min(28, length * 0.42), 2.4, 0.45), bMat);
+      bMesh.rotation.y = yaw + Math.PI / 2;
+      const bLod = new THREE.LOD();
+      bLod.position.copy(bWorld);
+      bLod.addLevel(bMesh, 0);
+      bannerGroup.add(bLod);
+    }
+
+    // Iconic BIC Pit Wall, 6 Team Garages, Race Control Podium Tower & F1 Starting Grid!
+    function placeBICPitComplex() {
+      // Pit wall separating Pit Straight from Pit Lane (-HALF_W - 2.2)
+      for (let i = -3; i <= 5; i++) {
+        const f = getTrackFrame(0.996 + i * 0.008);
+        const pwPos = f.pos.clone().addScaledVector(f.right, -HALF_W - 2.2);
+        const yaw = Math.atan2(f.tan.x, f.tan.z);
+        const pm = new THREE.Matrix4().compose(pwPos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+        staticMerger.add(0.55, 1.1, 14.5, 0, 0.55, 0, matCream, 0, 0, 0, pm);
+        staticMerger.add(0.62, 0.22, 14.5, 0, 1.18, 0, i % 2 === 0 ? matSaffron : matIndiaGreen, 0, 0, 0, pm);
+      }
+      // 6 Paddock Pit Garage Bays + 4-Story Race Control Tower (Left of Pit Lane at -HALF_W - 11.5)
+      const pf = getTrackFrame(0.992);
+      const pPos = pf.pos.clone().addScaledVector(pf.right, -HALF_W - 11.5);
+      const pYaw = Math.atan2(pf.tan.x, pf.tan.z);
+      const pMat = new THREE.Matrix4().compose(pPos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, pYaw, 0)), new THREE.Vector3(1, 1, 1));
+      staticMerger.add(8.0, 5.2, 54.0, 0, 2.6, 0, matCream, 0, 0, 0, pMat);
+      staticMerger.add(8.8, 0.65, 55.0, 0, 5.5, 0, matSaffron, 0, 0, 0, pMat);
+      for (let b = -22; b <= 22; b += 8.8) {
+        staticMerger.add(0.4, 3.4, 6.2, -4.05, 1.7, b, matSteel, 0, 0, 0, pMat);
+      }
+      // Tall Glass BIC Race Control & Media Podium Tower (trackside -X)
+      staticMerger.add(6.5, 13.5, 9.0, 1.5, 6.75, -18, matCream, 0, 0, 0, pMat);
+      staticMerger.add(7.2, 3.2, 9.6, 1.5, 11.5, -18, matGlassCyan, 0, 0, 0, pMat);
+      staticMerger.add(8.2, 0.7, 10.6, 1.5, 13.6, -18, matLotusOrange, 0, 0, 0, pMat);
+      addBannerPlane(0.998, -HALF_W - 7.4, 6.4, 18.0, 2.1, 'BIC PIT COMPLEX · VAYU GARAGE #02', 'FIA GRADE 1 PADDOCK · RACE CONTROL', '#111622', '#ff7722', Math.PI / 2, 0.45);
+
+      // Painted Staggered F1 Starting Grid Boxes behind Start Line (u = 0.008)
+      for (let g = 0; g < 6; g++) {
+        const gf = getTrackFrame(0.004 - g * 0.0035);
+        const sideLane = (g % 2 === 0 ? -2.3 : 2.3);
+        const gPos = gf.pos.clone().addScaledVector(gf.right, sideLane);
+        const gYaw = Math.atan2(gf.tan.x, gf.tan.z);
+        const gm = new THREE.Matrix4().compose(gPos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, gYaw, 0)), new THREE.Vector3(1, 1, 1));
+        staticMerger.add(2.0, 0.02, 0.22, 0, 0.032, 0.9, matGridPaint, 0, 0, 0, gm);
+        staticMerger.add(0.22, 0.02, 1.8, -0.9, 0.032, 0.0, matGridPaint, 0, 0, 0, gm);
+        staticMerger.add(0.22, 0.02, 1.8, 0.9, 0.032, 0.0, matGridPaint, 0, 0, 0, gm);
+      }
+    }
+
+    // Overhead Motorsport Skywalk / Sponsor Crossover Bridge
+    function placeOverheadBridge(u, title, subtitle) {
+      const f = getTrackFrame(u);
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(f.pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      const span = RAIL_OFF + 1.2;
+      for (const sx of [-1, 1]) {
+        staticMerger.add(1.2, 6.4, 2.2, sx * span, 3.2, 0, matSteel, 0, 0, 0, pm);
+        staticMerger.add(1.4, 0.5, 2.4, sx * span, 0.25, 0, matSaffron, 0, 0, 0, pm);
+        // Stairwell ramp blocks
+        staticMerger.add(1.2, 3.2, 3.6, sx * (span + 0.8), 1.6, 2.6, matCream, 0, 0, 0, pm);
+      }
+      // Enclosed bridge deck, upper fascia, vertical pennant spires & hanging bunting over road
+      staticMerger.add(span * 2 + 1.4, 0.45, 2.4, 0, 5.1, 0, matCream, 0, 0, 0, pm);
+      staticMerger.add(span * 2 + 1.4, 2.1, 2.1, 0, 6.25, 0, matSteel, 0, 0, 0, pm);
+      for (let bx = -HALF_W + 0.8; bx <= HALF_W - 0.8; bx += 1.65) {
+        const bm = (Math.round(bx) % 3 === 0) ? matSaffron : (Math.round(bx) % 2 === 0 ? matBlossomBright : matIndiaGreen);
+        sceneryMerger.add(0.75, 0.55, 0.14, bx, 4.55, 1.05, bm, 0, 0, 0, pm);
+      }
+      for (const sx of [-span * 0.65, 0, span * 0.65]) {
+        sceneryMerger.add(0.22, 3.2, 0.22, sx, 8.8, 0, matSteel, 0, 0, 0, pm);
+        sceneryMerger.add(1.3, 0.8, 0.12, sx + 0.7, 9.8, 0, sx === 0 ? matSaffron : matVermilion, 0, 0, 0, pm);
+      }
+      addBannerPlane(u, 0, 6.25, span * 2 - 0.6, 1.85, title, subtitle, '#111622', '#ff7722', 0, 2.32);
+    }
+
+    // Tall Overhead Lighted Track Arches w/ Festive Hanging Bunting Directly Over the Road (for 50vw Vertical Framing)
+    function placeOverheadArch(u, title, subtitle, accentMat = matSaffron) {
+      const f = getTrackFrame(u);
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(f.pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      const span = RAIL_OFF + 0.5;
+      for (const sx of [-1, 1]) {
+        staticMerger.add(0.45, 7.6, 0.45, sx * span, 3.8, 0, matSteel, 0, 0, 0, pm);
+        sceneryMerger.add(0.65, 0.4, 0.65, sx * span, 0.2, 0, accentMat, 0, 0, 0, pm);
+        // High vertical pylon spire reaching up into upper sky
+        sceneryMerger.add(0.18, 3.6, 0.18, sx * span, 9.4, 0, matSteel, 0, 0, 0, pm);
+        sceneryMerger.add(1.4, 0.9, 0.12, sx * (span - sx * 0.75), 10.6, 0, sx < 0 ? matSaffron : matIndiaGreen, 0, 0, 0, pm);
+      }
+      staticMerger.add(span * 2 + 0.8, 0.55, 0.55, 0, 7.4, 0, matSteel, 0, 0, 0, pm);
+      sceneryMerger.add(span * 1.4, 0.22, 0.28, 0, 7.0, 0, matRoadLampGlow, 0, 0, 0, pm);
+      for (let bx = -HALF_W + 0.5; bx <= HALF_W - 0.5; bx += 1.45) {
+        const idx = Math.abs(Math.round(bx * 2));
+        const bm = idx % 4 === 0 ? matSaffron : (idx % 4 === 1 ? matCream : (idx % 4 === 2 ? matIndiaGreen : matBlossomBright));
+        sceneryMerger.add(0.68, 0.62, 0.12, bx, 6.55, 0, bm, 0, 0, 0, pm);
+      }
+      addBannerPlane(u, 0, 7.9, span * 1.45, 1.45, title, subtitle, '#121622', accentMat === matBlossomBright ? '#ff5c8a' : '#ff7722', 0, 0.45);
+    }
+
+    // FIA Trackside Marshal Tower & LED Corner Signal Board
+    function placeMarshalPost(u, sideOffset, isAmber = true) {
+      const f = getTrackFrame(u);
+      const pos = f.pos.clone().addScaledVector(f.right, sideOffset);
+      if (distToTrackSq(pos.x, pos.z) < (HALF_W + 2.6) ** 2) return;
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      staticMerger.add(1.8, 2.6, 1.8, 0, 1.3, 0, matCream, 0, 0, 0, pm);
+      staticMerger.add(2.2, 0.35, 2.2, 0, 2.78, 0, isAmber ? matSaffron : matIndiaGreen, 0, 0, 0, pm);
+      staticMerger.add(0.14, 2.4, 0.14, -sideOffset * 0.12, 1.2, 1.5, matSteel, 0, 0, 0, pm);
+      staticMerger.add(0.75, 0.75, 0.22, -sideOffset * 0.12, 2.2, 1.5, isAmber ? matLedAmber : matLedGreen, 0, 0, 0, pm);
+    }
+
+    // Sleek Steel FIA Circuit Floodlight Stanchion + Warm Road Lamp Pool Registry
+    const circuitLamps = [];
+    const roadPointLights = Array.from({ length: 3 }, () => {
+      const pl = new THREE.PointLight(0xffc070, 18.0, 26.0, 1.5);
+      scene.add(pl);
+      return pl;
+    });
+    function placeCircuitLightPole(u, sideOffset) {
+      const f = getTrackFrame(u);
+      const basePos = f.pos.clone().addScaledVector(f.right, sideOffset);
+      if (distToTrackSq(basePos.x, basePos.z) < (HALF_W + 2.4) ** 2) return;
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(basePos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      const inward = sideOffset > 0 ? -1 : 1;
+      staticMerger.add(0.24, 6.2, 0.24, 0, 3.1, 0, matSteel, 0, 0, 0, pm);
+      staticMerger.add(1.5, 0.18, 0.22, inward * 0.72, 6.15, 0, matSteel, 0, 0, 0, pm);
+      staticMerger.add(0.95, 0.24, 0.48, inward * 1.15, 6.00, 0, matRoadLampGlow, 0, 0, 0, pm);
+      const bulbPos = new THREE.Vector3(inward * 1.15, 5.75, 0).applyMatrix4(pm);
+      if (distToTrackSq(bulbPos.x, bulbPos.z) >= (HALF_W + 1.4) ** 2) {
+        circuitLamps.push({ u, side: sideOffset > 0 ? 1 : -1, bulbPos });
+      }
+    }
+    function buildRoadLightPools() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(128, 128);
+      for (let y = 0; y < 128; y++) {
+        const dy = (y - 63.5) / 63.5;
+        for (let x = 0; x < 128; x++) {
+          const lx = x / 127;
+          const w = Math.exp(-dy * dy * 4.0) * Math.exp(-lx * lx * 4.2) * (1 - lx * 0.72);
+          const idx = (y * 128 + x) * 4;
+          img.data[idx] = 255; img.data[idx + 1] = 206; img.data[idx + 2] = 138;
+          img.data[idx + 3] = Math.round(Math.min(1, w * 1.15) * 255);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const poolTex = new THREE.CanvasTexture(c);
+      poolTex.colorSpace = THREE.SRGBColorSpace;
+      const pos = [], uv = [], idx = [];
+      const halfSpanU = 13.5 / TOTAL_LEN;
+      const edgeLat = HALF_W - 0.08;
+      for (let k = 0; k < circuitLamps.length; k++) {
+        const lp = circuitLamps[k];
+        const baseV = pos.length / 3;
+        for (let s = 0; s <= 4; s++) {
+          const ts = s / 4;
+          const tf = getTrackFrame(lp.u + (ts - 0.5) * 2 * halfSpanU);
+          const pNear = tf.pos.clone().addScaledVector(tf.right, lp.side * edgeLat);
+          const pMid = tf.pos;
+          const pFar = tf.pos.clone().addScaledVector(tf.right, -lp.side * edgeLat);
+          pos.push(pNear.x, 0.025, pNear.z, pMid.x, 0.025, pMid.z, pFar.x, 0.025, pFar.z);
+          uv.push(0, ts, 0.5, ts, 1, ts);
+          if (s < 4) {
+            const r0 = baseV + s * 3, r1 = r0 + 3;
+            idx.push(r0, r0 + 1, r1, r0 + 1, r1 + 1, r1, r0 + 1, r0 + 2, r1 + 1, r0 + 2, r1 + 2, r1 + 1);
+          }
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      const mat = new THREE.MeshBasicMaterial({
+        map: poolTex, transparent: true, opacity: 0.14,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+      const m = new THREE.Mesh(g, mat);
+      m.frustumCulled = false;
+      return m;
+    }
+
+    // 1) Main Start/Finish Gantry, Pit Complex + Paddock Team Haulers, 4 Grandstands w/ Cheering Crowd!
+    placeBICGantry(0.008, 'BUDDH INTERNATIONAL CIRCUIT · BIC', 'GREATER NOIDA · INDIA · 5.125 KM GP TRACK', true);
+    placeBICPitComplex();
+
+    // Paddock Team Haulers, Parking Aprons, 7 Grandstands, India Flags, Circular Lotus Plaza & Noida Skyline!
+    {
+      const pf = getTrackFrame(0.992);
+      const hPos = pf.pos.clone().addScaledVector(pf.right, -HALF_W - 22.0);
+      const hYaw = Math.atan2(pf.tan.x, pf.tan.z);
+      const hm = new THREE.Matrix4().compose(hPos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, hYaw, 0)), new THREE.Vector3(1, 1, 1));
+      sceneryMerger.add(26.0, 0.04, 72.0, -3.0, 0.02, 0, matInfieldPad, 0, 0, 0, hm);
+      for (let t = -28; t <= 28; t += 11.2) {
+        sceneryMerger.add(3.2, 3.4, 9.2, 0, 1.7, t, t % 22.4 === 0 ? matSaffron : matCream, 0, 0, 0, hm);
+        sceneryMerger.add(3.3, 0.4, 9.4, 0, 3.55, t, matIndiaGreen, 0, 0, 0, hm);
+        sceneryMerger.add(4.0, 2.8, 7.0, -8.5, 1.4, t + 2.0, matRoofSilver, 0, 0, 0, hm);
+      }
+    }
+
+    // 9 Angled Open-End Grandstands placed strictly on clear outer horizons & approaches (>=13.4m track clearance!)
+    placeBICGrandstand(0.006, 1, 78, 5, 'BUDDH INTERNATIONAL CIRCUIT', 'DOUBLE-DECKER LOTUS MAIN HALL', true, 0.20);
+    placeBICGrandstand(0.044, -1, 54, 4, 'BIC · TURN 1 HERO BOWL', 'DRIFTING & HEAVY BRAKING ZONE', true, -0.34);
+    placeBICGrandstand(0.118, -1, 46, 4, 'BIC · TURN 3 CREST STAND', 'UPHILL STADIUM TERRACE', false, -0.28);
+    placeBICGrandstand(0.235, 1, 58, 4, 'BIC · 1.06 KM DRS INFIELD STAND', 'HIGH SPEED STRAIGHT BOWL', false, 0.24);
+    placeBICGrandstand(0.265, -1, 52, 4, 'BIC · 1.06 KM DRS EAST STAND', 'TOP SPEED STRAIGHT SEATING', false, -0.22);
+    placeBICGrandstand(0.368, -1, 56, 4, 'BIC · TURN 4 HAIRPIN STADIUM', 'END OF BACK STRAIGHT BRAKING', true, -0.40);
+    placeBICGrandstand(0.642, -1, 64, 4, 'BIC · PARABOLICA AMPHITHEATER', 'TURN 10–11 OUTER BOWL', true, -0.28);
+    placeBICGrandstand(0.768, -1, 44, 4, 'BIC · SECTOR 3 CHICANE STAND', 'TECHNICAL CORNER VIEWING', false, -0.28);
+    placeBICGrandstand(0.955, 1, 48, 4, 'BIC · FINAL STRAIGHT APPROACH', 'PIT ENTRY & CHECKERED RUN', true, 0.20);
+
+    // 1) Towering Stadium / Corner India Tricolour Flags
+    for (const [u, lat] of [
+      [0.985, HALF_W + 7.2], [0.024, HALF_W + 7.2], [0.045, -HALF_W - 7.8],
+      [0.125, -HALF_W - 7.5], [0.245, -HALF_W - 7.8], [0.375, -HALF_W - 7.8],
+      [0.490, HALF_W + 7.5], [0.650, HALF_W + 7.8], [0.785, -HALF_W - 7.5], [0.905, -HALF_W - 7.5],
+    ]) placeIndiaFlag(u, lat, 17.5, 6.8, 4.2, 0.30);
+
+    // 2) Abundant Trackside Eye-Level & Mid-Height Indian Flags scattered here and there around entire BIC!
+    {
+      const flagRng = mulberry32(1950);
+      const tiers = [
+        [5.4, 2.7, 1.65],
+        [7.6, 3.4, 2.1],
+        [10.4, 4.4, 2.7],
+      ];
+      for (let i = 0; i < 44; i++) {
+        const u = ((i / 44) + (flagRng() - 0.5) * 0.012 + 1) % 1;
+        const inPitZone = (u > 0.942 || u < 0.032);
+        let side = (flagRng() > 0.5 ? 1 : -1);
+        if (inPitZone && side < 0) side = 1; // keep pit lane apron open
+        const lat = side * (RAIL_OFF + 1.25 + flagRng() * 3.6);
+        const [ph, fw, fh] = tiers[Math.floor(flagRng() * tiers.length)];
+        placeIndiaFlag(u, lat, ph, fw, fh, (flagRng() - 0.5) * 0.72);
+        // Occasional twin flag on the opposite shoulder!
+        if (!inPitZone && flagRng() > 0.62) {
+          const [ph2, fw2, fh2] = tiers[Math.floor(flagRng() * tiers.length)];
+          placeIndiaFlag(u, -side * (RAIL_OFF + 1.35 + flagRng() * 3.2), ph2, fw2, fh2, (flagRng() - 0.5) * 0.72);
+        }
+      }
+      // Festive India Flags flanking the Circular Jaypee Lotus Plaza & Pit Paddock Roof!
+      for (const [wx, wz, rot] of [[42, -26, 0.4], [74, -26, 2.7], [42, 4, -0.5], [74, 4, 3.5]]) {
+        addFlagWorld(wx, wz, 13.5, 5.4, 3.3, rot);
+      }
+    }
+
+    // Iconic Circular Jaypee Lotus Plaza (cleared 19.8m from track & safely recessed below y=0.02 road!)
+    sceneryMerger.add(40, 0.018, 40, 52, -0.008, -12, matStone, 0, Math.PI / 4, 0);
+    sceneryMerger.add(30, 0.06, 30, 52, 0.03, -12, matCream, 0, 0, 0);
+    sceneryMerger.add(14, 0.14, 14, 52, 0.07, -12, matLotusOrange, 0, Math.PI / 4, 0);
+    sceneryMerger.add(4.0, 6.5, 4.0, 52, 3.25, -12, matGlassCyan);
+    // Verified Infield Sandy Ochre & Service Pads (clear >=20m from track AND strictly below asphalt y=0.02!)
+    for (const [px, pz, pw, pd, ry] of [
+      [50, 48, 34, 54, -0.05], [42, 152, 32, 52, -0.18], [-78, 208, 22, 22, 0.42],
+    ]) {
+      sceneryMerger.add(pw, 0.016, pd, px, -0.009, pz, matInfieldOchre, 0, ry, 0);
+      sceneryMerger.add(pw * 0.45, 0.018, pd * 0.7, px + 4, -0.006, pz, matInfieldPad, 0, ry, 0);
+    }
+
+    // 14 Greater Noida / Jaypee Skyline High-Rise Towers (>=16m clear of all track segments!)
+    for (const [tx, tz, tw, td, th] of [
+      [52, -162, 12, 12, 46], [138, -148, 14, 14, 56], [146, -195, 12, 10, 42],
+      [148, -60, 14, 12, 52], [158, 25, 16, 14, 62], [152, 140, 14, 12, 48],
+      [-145, -145, 14, 12, 50], [-85, -170, 12, 12, 42], [-220, 45, 14, 14, 54],
+      [-295, 195, 16, 14, 58], [-285, 365, 14, 14, 46], [-115, 375, 15, 12, 50],
+      [125, 325, 14, 14, 52], [-45, -220, 18, 14, 64],
+    ]) {
+      if (distToTrackSq(tx, tz) < 16.0 ** 2) continue;
+      sceneryMerger.add(tw, th, td, tx, th / 2, tz, matCream);
+      for (let fy = 8; fy < th - 4; fy += 8) {
+        sceneryMerger.add(tw + 0.4, 2.6, td + 0.4, tx, fy, tz, matGlassCyan);
+      }
+      sceneryMerger.add(tw + 0.8, 1.4, td + 0.8, tx, th + 0.7, tz, matRoofSilver);
+    }
+
+    // Painted Tricolour Trackside Wall Ribbons along major straights
+    for (let i = 0; i < 160; i++) {
+      const f = getTrackFrame(i / 160);
+      if (Math.abs(f.curv) < 0.35 && i % 2 === 0) {
+        const yaw = Math.atan2(f.tan.x, f.tan.z);
+        for (const sx of [-1, 1]) {
+          const wp = f.pos.clone().addScaledVector(f.right, sx * (RAIL_OFF + 0.45));
+          if (distToTrackSq(wp.x, wp.z) < SAFE_SHOULDER_SQ) continue;
+          const wm = new THREE.Matrix4().compose(wp, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+          const cm = (i % 6 === 0) ? matSaffron : (i % 6 === 2 ? matCream : matIndiaGreen);
+          sceneryMerger.add(0.45, 0.85, 5.2, 0, 0.42, 0, cm, 0, 0, 0, wm);
+        }
+      }
+    }
+
+    placeBICGantry(0.24, 'BIC · 1.06 KM BACK STRAIGHT · DRS ZONE', 'FULL THROTTLE -> TURN 4 HAIRPIN', false);
+    placeBICGantry(0.65, 'BIC PARABOLICA · TURN 10–11 COMPLEX', 'HIGH-G MULTI-APEX DRIFT SECTION', false);
+    placeBICGantry(0.92, 'BUDDH INTERNATIONAL CIRCUIT · TURN 16', 'FINAL APEX -> MAIN PIT STRAIGHT', false);
+
+    // 2 Overhead F1 Skywalk Bridges + 5 Overhead Championship Arches w/ Festive Hanging Bunting
+    placeOverheadBridge(0.088, 'BUDDH INTERNATIONAL CIRCUIT · SECTOR 1', 'GREATER NOIDA · F1 GRADE 1 CIRCUIT');
+    placeOverheadBridge(0.560, 'VAYU DRIFTERS · RUDRA #02', 'BUDDH INTL CIRCUIT INFIELD');
+    placeOverheadArch(0.145, 'VAYU DRIFTERS · 166CC', 'SAKURA SPRING GP EDITION', matBlossomBright);
+    placeOverheadArch(0.305, 'BUDDH INTL · DRS FULL THROTTLE', 'TURN 4 BRAKING ZONE AHEAD', matSaffron);
+    placeOverheadArch(0.455, 'SECTOR 2 CHUTE · RUDRA #02', 'HIGH-GRIP INFIELD CHICANE', matIndiaGreen);
+    placeOverheadArch(0.735, 'SECTOR 3 SPEED CORRIDOR', 'HIGH-SPEED ESCAPE ROAD', matBlossomBright);
+    placeOverheadArch(0.860, 'FINAL APPROACH -> TURN 16', 'CHAMPIONSHIP FINISH LAP', matSaffron);
+
+    // Overhanging Vertical Blossom Trellis Arches Framing Outer Road Edges Overhead (y >= 5.5m)
+    for (const u of [0.185, 0.215, 0.265, 0.510, 0.610, 0.785, 0.820, 0.895]) {
+      const f = getTrackFrame(u);
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      for (const sx of [-1, 1]) {
+        const bp = f.pos.clone().addScaledVector(f.right, sx * (RAIL_OFF + 1.1));
+        if (distToTrackSq(bp.x, bp.z) < (HALF_W + 2.5) ** 2) continue;
+        const pm = new THREE.Matrix4().compose(bp, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+        sceneryMerger.add(0.45, 5.8, 0.45, 0, 2.9, 0, matBark, 0, 0, 0, pm);
+        sceneryMerger.add(3.6, 1.15, 3.2, -sx * 2.2, 5.85, 0, u > 0.4 && u < 0.7 ? matGoldTree : matBlossomBright, 0, 0, 0, pm);
+        sceneryMerger.add(2.4, 0.9, 2.4, -sx * 3.1, 6.45, 0.3, matBlossomDeep, 0, 0, 0, pm);
+      }
+    }
+
+    // FIA Catch-Fencing along Pit Wall & Grandstand Frontages
+    for (const [u0, span, side] of [
+      [0.960, 0.068, -1], // Pit Wall catch-fence
+      [0.985, 0.045, 1],  // Lotus Main Grandstand catch-fence
+      [0.036, 0.028, -1], // Turn 1 Stand catch-fence
+      [0.360, 0.030, -1], // Turn 4 Stand catch-fence
+    ]) {
+      for (let i = 0; i <= 10; i++) {
+        const u = u0 + (i / 10) * span;
+        const f = getTrackFrame(u);
+        const lat = (u0 === 0.960) ? (-HALF_W - 2.2) : (side * (RAIL_OFF + 0.35));
+        const fp = f.pos.clone().addScaledVector(f.right, lat);
+        const yaw = Math.atan2(f.tan.x, f.tan.z);
+        const pm = new THREE.Matrix4().compose(fp, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+        staticMerger.add(0.14, 3.2, 0.14, 0, 1.6, 0, matSteel, 0, 0, 0, pm);
+        staticMerger.add(0.08, 0.12, 5.2, 0, 2.9, 0, matSteel, 0, 0, 0, pm);
+        staticMerger.add(0.08, 0.12, 5.2, 0, 1.9, 0, matSteel, 0, 0, 0, pm);
+      }
+    }
+
+    // Painted DRS Detection / Zone + Sector 1 & Sector 2 Timing Strips on Asphalt
+    for (const u of [0.165, 0.33, 0.67, 0.985]) {
+      const f = getTrackFrame(u);
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(f.pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      staticMerger.add(HALF_W * 1.95, 0.025, 0.48, 0, 0.028, 0, u === 0.165 ? matIndiaGreen : matGridPaint, 0, 0, 0, pm);
+    }
+
+    // Braking Distance Boards (200 / 150 / 100 / 50) before Turn 1, Turn 4, Turn 10 & Turn 16!
+    for (const [u, distLbl, side] of [
+      [0.017, '200', -1], [0.023, '150', -1], [0.030, '100', -1], [0.036, '50', -1],
+      [0.332, '200', -1], [0.340, '150', -1], [0.348, '100', -1], [0.356, '50', -1],
+      [0.598, '150', 1], [0.606, '100', 1], [0.614, '50', 1],
+      [0.880, '200', -1], [0.888, '150', -1], [0.896, '100', -1], [0.903, '50', -1],
+    ]) {
+      const f = getTrackFrame(u);
+      const sp = f.pos.clone().addScaledVector(f.right, side * (RAIL_OFF + 0.55));
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(sp, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      staticMerger.add(0.14, 1.3, 0.14, 0, 0.65, 0, matSteel, 0, 0, 0, pm);
+      const bTex = makeBrakeSignTex(distLbl);
+      const bMesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 0.12), new THREE.MeshBasicMaterial({ map: bTex }));
+      bMesh.position.set(sp.x, 1.45, sp.z);
+      bMesh.rotation.y = yaw;
+      bannerGroup.add(bMesh);
+    }
+
+    // 6 Towering BIC Stadium Floodlight Pylons (cleared strictly outside ALL curves)
+    for (const [u, side] of [[0.985, 1], [0.022, -1], [0.22, 1], [0.37, -1], [0.64, -1], [0.94, 1]]) {
+      const f = getTrackFrame(u);
+      const fp = f.pos.clone().addScaledVector(f.right, side * (HALF_W + 18.0));
+      if (distToTrackSq(fp.x, fp.z) < (HALF_W + 6.0) ** 2) continue;
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(fp, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      staticMerger.add(0.9, 17.5, 0.9, 0, 8.75, 0, matSteel, 0, 0, 0, pm);
+      staticMerger.add(5.2, 2.2, 0.7, 0, 17.6, 0, matSteel, 0, 0, 0, pm);
+      staticMerger.add(4.6, 1.6, 0.85, 0, 17.6, 0, matRoadLampGlow, 0, 0, 0, pm);
+    }
+
+    // FIA Trackside Warm Streetlamps + Marshal Flag Posts + Tire Barriers + Apex Anti-Cut Bollards!
+    for (let i = 0; i < 58; i++) {
+      const u = i / 58;
+      placeCircuitLightPole(u, -(RAIL_OFF + 1.8));
+      placeCircuitLightPole(u, RAIL_OFF + 1.8);
+    }
+    for (const [u, side, amber] of [
+      [0.042, 1, true], [0.125, -1, true], [0.372, -1, true], [0.51, -1, false], [0.65, -1, false], [0.91, 1, true],
+    ]) placeMarshalPost(u, side * (RAIL_OFF + 1.6), amber);
+
+    for (let i = 0; i < SAMPLES; i += 6) {
+      const f = trackFrames[i];
+      if (Math.abs(f.curv) > 0.42) {
+        const sgn = f.curv > 0 ? 1 : -1;
+        // Outer corner stacked tire walls
+        const tp = f.pos.clone().addScaledVector(f.right, sgn * (RAIL_OFF - 0.55));
+        const yaw = Math.atan2(f.tan.x, f.tan.z);
+        if (distToTrackSq(tp.x, tp.z) >= SAFE_SHOULDER_SQ) {
+          const pm = new THREE.Matrix4().compose(tp, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+          staticMerger.add(0.8, 0.9, 1.6, 0, 0.45, 0, i % 12 === 0 ? matVermilion : matCream, 0, 0, 0, pm);
+        }
+        // Inner apex bright orange anti-cut FIA sausage bollard
+        if (i % 12 === 0) {
+          const ap = f.pos.clone().addScaledVector(f.right, -sgn * (HALF_W + 0.55));
+          const am = new THREE.Matrix4().compose(ap, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+          staticMerger.add(0.28, 0.65, 0.28, 0, 0.34, 0, matSaffron, 0, 0, 0, am);
+        }
+      }
+    }
+
+    // Giant "BUDDH INTERNATIONAL CIRCUIT" Track-Map Mega-Billboards (>=9.1m clear!)
+    placeBICMapMegaBillboard(0.033, 1, 'TURN 1 · HERO APEX ZONE', '16 TURNS · LIVE TRACK MAP');
+    placeBICMapMegaBillboard(0.170, -1, '1.06 KM BACK STRAIGHT · DRS', 'TOP SPEED FULL THROTTLE');
+    placeBICMapMegaBillboard(0.335, -1, 'TURN 4 · HEAVY BRAKING', 'HAIRPIN ENTRY -> INFIELD');
+    placeBICMapMegaBillboard(0.625, -1, 'TURN 10–11 PARABOLICA', 'MULTI-APEX SWEEPING DRIFT');
+    placeBICMapMegaBillboard(0.935, 1, 'TURN 16 -> MAIN PIT STRAIGHT', 'START / FINISH CHECKERED LINE');
+
+    // Steel Guardrail Posts + Low Parallax Optical-Flow Speed Bollards + Corner Chevrons + Boost Pads
+    for (let i = 0; i < 200; i++) {
+      const f = getTrackFrame(i / 200);
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      for (const sx of [-1, 1]) {
+        const p = f.pos.clone().addScaledVector(f.right, sx * RAIL_OFF);
+        if (distToTrackSq(p.x, p.z) < SAFE_SHOULDER_SQ) continue;
+        const pm = new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+        sceneryMerger.add(0.22, 0.9, 0.22, 0, 0.45, 0, matSteel, 0, 0, 0, pm);
+        if (i % 4 === 0) sceneryMerger.add(0.16, 0.16, 0.16, 0, 0.96, 0, i % 8 === 0 ? matLedAmber : matTrackLamp, 0, 0, 0, pm);
+        // Alternating high-contrast reflective shoulder markers for strong near-ground parallax optical flow
+        const sp = f.pos.clone().addScaledVector(f.right, sx * (RAIL_OFF - 0.65));
+        if (distToTrackSq(sp.x, sp.z) >= SAFE_SHOULDER_SQ) {
+          const sm = new THREE.Matrix4().compose(sp, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+          sceneryMerger.add(0.12, 0.36, 0.22, 0, 0.18, 0, i % 2 === 0 ? matCream : matSaffron, 0, 0, 0, sm);
+        }
+      }
+    }
+    for (let i = 0; i < SAMPLES; i += 8) {
+      const f = trackFrames[i];
+      if (Math.abs(f.curv) > 0.34) {
+        const outerSign = f.curv > 0 ? 1 : -1;
+        const p = f.pos.clone().addScaledVector(f.right, outerSign * (RAIL_OFF + 0.8));
+        if (distToTrackSq(p.x, p.z) < SAFE_SHOULDER_SQ) continue;
+        const yaw = Math.atan2(f.tan.x, f.tan.z) + (outerSign < 0 ? 0.35 : -0.35);
+        const pm = new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+        staticMerger.add(0.2, 1.5, 0.2, 0, 0.75, 0, matSteel, 0, 0, 0, pm);
+        staticMerger.add(1.35, 0.95, 0.16, 0, 1.65, 0, matChevron, 0, 0, 0, pm);
+      }
+    }
+    const boostFrames = [];
+    for (const u of [0.008, 0.19, 0.32, 0.58, 0.73, 0.95]) {
+      const f = getTrackFrame(u);
+      const laneOff = (Math.floor(u * 20) % 2 === 0 ? -1.8 : 1.8);
+      const p = f.pos.clone().addScaledVector(f.right, laneOff);
+      const yaw = Math.atan2(f.tan.x, f.tan.z);
+      const pm = new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
+      sceneryMerger.add(1.9, 0.04, 0.5, 0, 0.03, -0.75, matBoostPad, 0, 0, 0, pm);
+      sceneryMerger.add(1.9, 0.04, 0.5, 0, 0.03, 0.0, matBoostPad, 0, 0, 0, pm);
+      sceneryMerger.add(1.9, 0.04, 0.5, 0, 0.03, 0.75, matBoostPad, 0, 0, 0, pm);
+      boostFrames.push(p);
+    }
+    scene.add(staticMerger.build());
+    scene.add(sceneryMerger.build());
+    scene.add(buildRoadLightPools());
+    buildFlagLODs();
+
+    // Live Cheering Voxel Spectator Crowd w/ Per-Stand Distance LOD (<105m active, far hidden)
+    const crowdDummy = new THREE.Object3D();
+    const crowdBodyGeo = new THREE.BoxGeometry(0.46, 0.58, 0.34);
+    const crowdHeadGeo = new THREE.BoxGeometry(0.34, 0.34, 0.34);
+    const crowdMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const crowdHeadMat = new THREE.MeshLambertMaterial({ color: 0xf4c7a1 });
+    const tmpColor = new THREE.Color();
+    const crowdGroups = [];
+    for (const sc of standCrowds) {
+      const specs = sc.specs;
+      const bodies = new THREE.InstancedMesh(crowdBodyGeo, crowdMat, specs.length);
+      const heads = new THREE.InstancedMesh(crowdHeadGeo, crowdHeadMat, specs.length);
+      bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      specs.forEach((sp, i) => {
+        crowdDummy.position.set(sp.lx, sp.ly + 0.29, sp.lz);
+        crowdDummy.rotation.set(0, sp.yaw, 0);
+        crowdDummy.scale.setScalar(1);
+        crowdDummy.updateMatrix();
+        bodies.setMatrixAt(i, crowdDummy.matrix);
+        bodies.setColorAt(i, tmpColor.setHex(sp.col));
+        crowdDummy.position.set(sp.lx, sp.ly + 0.76, sp.lz);
+        crowdDummy.updateMatrix();
+        heads.setMatrixAt(i, crowdDummy.matrix);
+      });
+      bodies.instanceMatrix.needsUpdate = true;
+      bodies.instanceColor.needsUpdate = true;
+      heads.instanceMatrix.needsUpdate = true;
+      if (bodies.computeBoundingSphere) bodies.computeBoundingSphere();
+      if (heads.computeBoundingSphere) heads.computeBoundingSphere();
+      const g0 = new THREE.Group();
+      g0.add(bodies, heads);
+      const crowdLod = new THREE.LOD();
+      crowdLod.position.set(sc.center.x, 0, sc.center.z);
+      crowdLod.addLevel(g0, 0);
+      crowdLod.addLevel(new THREE.Group(), 95);
+      scene.add(crowdLod);
+      crowdGroups.push({ lod: crowdLod, specs, bodies, heads });
+    }
+
+    // Iconic Floating BIC Sky-Blimps, 8 Overhead Hot Air Balloons & 3 Broadcast Camera Drones (Centered Above Road Sky Corridor!)
+    const blimpGroup = new THREE.Group();
+    const blimpBody = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.4, 18.0), new THREE.MeshLambertMaterial({ color: 0xf6f8fa }));
+    blimpGroup.add(blimpBody);
+    const blimpFin = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6.2, 4.5), new THREE.MeshLambertMaterial({ color: 0xff7722 }));
+    blimpFin.position.set(0, 0, -7.2);
+    blimpGroup.add(blimpFin);
+    const blimpTex = makeBannerTex('BUDDH INTL CIRCUIT', 'VAYU DRIFTERS · BIC LIVE GP', '#111622', '#ff7722');
+    const blimpBanner = new THREE.Mesh(new THREE.BoxGeometry(7.5, 2.4, 12.0), new THREE.MeshBasicMaterial({ map: blimpTex }));
+    blimpGroup.add(blimpBanner);
+    blimpGroup.position.set(42, 18.5, -45);
+    scene.add(blimpGroup);
+
+    const blimp2Group = new THREE.Group();
+    blimp2Group.add(new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.8, 15.5), new THREE.MeshLambertMaterial({ color: 0xff85a8 })));
+    const b2Fin = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.4, 3.8), new THREE.MeshLambertMaterial({ color: 0xffcb3c }));
+    b2Fin.position.set(0, 0, -6.2);
+    blimp2Group.add(b2Fin);
+    const b2Tex = makeBannerTex('VAYU DRIFTERS #02', '166CC KARTING · INDIA', '#161022', '#ff5c8a');
+    blimp2Group.add(new THREE.Mesh(new THREE.BoxGeometry(6.7, 2.1, 10.5), new THREE.MeshBasicMaterial({ map: b2Tex })));
+    blimp2Group.position.set(-140, 19.5, 195);
+    scene.add(blimp2Group);
+
+    // 10 Vibrant Voxel Hot Air Balloons Drifting Directly Over Key Track Sectors (Sweet Spot y = 13.5..17.5m!)
+    const balloonFleet = [];
+    const balloonColors = [
+      [0xff5c8a, 0xffd166], [0xff7722, 0xf6f8fa], [0x138808, 0xffb703], [0x4db8e6, 0xff85a8],
+      [0xffb703, 0xf22b44], [0xf22b44, 0xf6f8fa], [0x8c52ff, 0xffa6c9], [0x138808, 0xff7722],
+      [0xff5c8a, 0x4db8e6], [0xffd166, 0x8c52ff],
+    ];
+    const balloonSlots = [
+      [0.024, -2.4, 14.5], [0.062, 2.2, 15.5], [0.118, -2.2, 16.5], [0.168, 2.0, 15.0],
+      [0.224, -2.4, 15.8], [0.340, 2.5, 17.0], [0.505, -2.0, 16.0], [0.640, 2.2, 14.8],
+      [0.780, -2.2, 16.2], [0.925, 2.0, 14.2],
+    ];
+    for (let i = 0; i < balloonSlots.length; i++) {
+      const [u, lat, baseY] = balloonSlots[i];
+      const [c1, c2] = balloonColors[i % balloonColors.length];
+      const tf = getTrackFrame(u);
+      const bp = tf.pos.clone().addScaledVector(tf.right, lat);
+      const bg = new THREE.Group();
+      const bm1 = new THREE.MeshLambertMaterial({ color: c1 });
+      const bm2 = new THREE.MeshLambertMaterial({ color: c2 });
+      const env1 = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.2, 3.8), bm1); env1.position.y = 3.2;
+      const env2 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 4.4), bm2); env2.position.y = 4.6;
+      const env3 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 2.6), bm1); env3.position.y = 6.2;
+      const burner = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), matRoadLampGlow); burner.position.y = 1.25;
+      const basket = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 1.5), matWood); basket.position.y = 0.0;
+      bg.add(env1, env2, env3, burner, basket);
+      bg.position.set(bp.x, baseY, bp.z);
+      scene.add(bg);
+      balloonFleet.push({ g: bg, baseX: bp.x, baseY, baseZ: bp.z, ph: i * 1.15 });
+    }
+
+    // 3 Low Hovering Broadcast Camera Drones Directly Above Key Corners (y = 10-12m)
+    const camDrones = [];
+    for (const [du, dy, phase] of [[0.044, 10.5, 0.0], [0.365, 11.2, 2.1], [0.905, 10.2, 4.2]]) {
+      const df = getTrackFrame(du);
+      const dg = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 1.3), matSteel);
+      const rotors = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 2.6), matGlassCyan);
+      rotors.position.y = 0.22;
+      const camGlow = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 0.45), matStartRedLight);
+      camGlow.position.set(0, -0.35, 0);
+      dg.add(body, rotors, camGlow);
+      dg.position.set(df.pos.x, dy, df.pos.z);
+      scene.add(dg);
+      camDrones.push({ g: dg, bx: df.pos.x, by: dy, bz: df.pos.z, ph: phase });
+    }
+
+    // --- 5B. THREE Distinct Voxel Tree Species + Randomized Procedural Spatial Algo ---
+    function buildTreeArchetype(kind) {
+      const tm = createMerger();
+      // Shared mossy flared root collar
+      tm.add(1.4, 0.5, 1.4, 0, 0.25, 0, matBark);
+      tm.add(0.6, 0.38, 2.0, 0, 0.19, 0, matBark);
+      tm.add(2.0, 0.38, 0.6, 0, 0.19, 0, matBark);
+
+      if (kind === 0) {
+        // Type 1: Gnarled Ancient Sakura Blossom Tree
+        tm.add(1.0, 1.6, 1.0, 0, 1.2, 0, matBark);
+        tm.add(0.85, 1.6, 0.85, 0.35, 2.5, 0.15, matBark, 0, 0, -0.14);
+        tm.add(0.7, 1.4, 0.7, 0.55, 3.6, -0.1, matBark, 0, 0, 0.1);
+        for (const [w, h, d, lx, ly, lz, rx, ry, rz] of [
+          [2.9, 0.5, 0.55, 1.65, 4.15, 0.25, 0.08, 0.28, 0.36],
+          [2.6, 0.48, 0.52, -1.45, 3.85, -0.35, -0.05, -0.32, -0.38],
+          [0.52, 0.48, 2.6, 0.25, 4.25, 1.45, 0.34, 0.12, 0],
+          [0.52, 0.48, 2.4, -0.15, 4.35, -1.35, -0.34, -0.1, 0],
+        ]) tm.add(w, h, d, lx, ly, lz, matBark, rx, ry, rz);
+        for (const [w, h, d, cx, cy, cz, mat] of [
+          [4.8, 1.1, 4.4, 0.2, 4.75, 0, matBlossomDeep], [3.6, 1.0, 3.4, 2.2, 4.45, 0.6, matBlossomDeep],
+          [3.4, 1.0, 3.2, -2.1, 4.3, -0.5, matBlossomDeep], [5.6, 1.1, 5.2, 0.2, 5.55, 0, matBlossomBright],
+          [3.8, 1.1, 3.6, 2.4, 5.25, 0.7, matBlossomBright], [3.6, 1.0, 3.4, -2.2, 5.1, -0.6, matBlossomBright],
+          [4.2, 0.9, 3.8, 0.2, 6.4, 0, matBlossomBright], [2.6, 0.7, 2.4, 0.3, 7.05, 0.1, matBlossomBright],
+        ]) tm.add(w, h, d, cx, cy, cz, mat);
+        for (const [tx, ty, tz, th] of [[3.2, 3.55, 0.9, 1.5], [-2.9, 3.45, -0.7, 1.4], [1.3, 3.65, 2.7, 1.4], [-1.1, 3.85, -2.4, 1.3]]) {
+          tm.add(0.28, th, 0.28, tx, ty, tz, matBlossomBright);
+        }
+      } else if (kind === 1) {
+        // Type 2: Tall Layered Cedar / Temple Pine
+        tm.add(0.95, 5.2, 0.95, 0, 2.8, 0, matBark);
+        for (const [w, h, y] of [
+          [5.2, 1.25, 3.2], [4.2, 1.25, 4.5], [3.2, 1.25, 5.8], [2.1, 1.2, 7.1], [1.1, 1.1, 8.3],
+        ]) {
+          tm.add(w, h, w, 0, y, 0, matPine);
+          tm.add(w * 0.75, 0.45, w + 0.6, 0, y - 0.15, 0, matPine);
+        }
+      } else {
+        // Type 3: Golden-Saffron Amaltas / Spring Blossom Tree
+        tm.add(0.9, 2.8, 0.9, 0, 1.6, 0, matBark);
+        tm.add(0.55, 2.2, 0.55, -0.8, 3.3, 0.4, matBark, 0.2, 0, 0.42);
+        tm.add(0.55, 2.2, 0.55, 0.85, 3.4, -0.3, matBark, -0.18, 0, -0.44);
+        for (const [w, h, d, cx, cy, cz] of [
+          [3.8, 1.1, 3.6, -1.3, 4.5, 0.6], [3.6, 1.1, 3.6, 1.4, 4.6, -0.5],
+          [4.6, 1.15, 4.4, 0, 5.2, 0], [3.1, 0.95, 3.0, 0.1, 6.0, 0],
+        ]) tm.add(w, h, d, cx, cy, cz, matGoldTree);
+        for (const [tx, ty, tz] of [[-2.0, 3.5, 1.1], [2.1, 3.6, -1.0], [0.2, 3.8, 1.8]]) {
+          tm.add(0.28, 1.5, 0.28, tx, ty, tz, matGoldTree);
+        }
+      }
+      return tm.build();
+    }
+
+    // Seeded random scatter algorithm with clearance checks against BIC track & neighboring trees!
+    const rng = mulberry32(775331);
+    const treeBuckets = [[], [], []];
+    const allTrees = [];
+    const dummy = new THREE.Object3D();
+
+    function tryPlaceTree(x, z, kind) {
+      // 1) Check clearance from Grandstand footprint & entire BIC track loop
+      const minTrackSq = 15.8 * 15.8;
+      for (let i = 0; i < SAMPLES; i += 2) {
+        const p = trackFrames[i].pos;
+        const dx = x - p.x, dz = z - p.z;
+        if (dx * dx + dz * dz < minTrackSq) return false;
+      }
+      // Keep Pit, 9 Angled Grandstands & Circular Lotus Plaza footprints free of trees
+      if (Math.hypot(x - 52, z + 12) < 28) return false;
+      if (x > -34 && x < 42 && z > -75 && z < 75) return false;
+      for (const ex of standExclusions) {
+        const lx = ex.inv.elements[0] * x + ex.inv.elements[8] * z + ex.inv.elements[12];
+        const lz = ex.inv.elements[2] * x + ex.inv.elements[10] * z + ex.inv.elements[14];
+        if (Math.abs(lx) < ex.hx && Math.abs(lz) < ex.hz) return false;
+      }
+      // 2) Poisson minimum spacing between trees
+      for (let i = allTrees.length - 1; i >= Math.max(0, allTrees.length - 90); i--) {
+        const t = allTrees[i];
+        const dx = x - t.x, dz = z - t.z;
+        if (dx * dx + dz * dz < 8.6 * 8.6) return false;
+      }
+      const tp = { x, z, ry: rng() * TAU, s: 0.78 + rng() * 0.56, kind };
+      allTrees.push(tp);
+      treeBuckets[kind].push(tp);
+      return true;
+    }
+
+    // Scatter 135 diverse trees across circuit groves (predominantly green cedar & golden Amaltas w/ subtle sakura!)
+    for (let attempt = 0; attempt < 720 && allTrees.length < 135; attempt++) {
+      let x, z;
+      if (attempt < 300) {
+        const f = trackFrames[Math.floor(rng() * SAMPLES)];
+        const side = rng() > 0.5 ? 1 : -1;
+        const dist = 17.5 + rng() * 32.0;
+        x = f.pos.x + f.right.x * side * dist + (rng() - 0.5) * 8;
+        z = f.pos.z + f.right.z * side * dist + (rng() - 0.5) * 8;
+      } else {
+        x = -290 + rng() * 440;
+        z = -195 + rng() * 570;
+      }
+      const roll = rng();
+      const kind = roll < 0.40 ? 0 : (roll < 0.74 ? 1 : 2);
+      tryPlaceTree(x, z, kind);
+    }
+
+    // Partition trees into 110m spatial THREE.LOD sectors (LOD0: full trees | LOD1: 2-box imposters | LOD2: culled in fog)
+    const treeArchetypes = [buildTreeArchetype(0), buildTreeArchetype(1), buildTreeArchetype(2)];
+    const treeLod1Specs = [
+      [[1.15, 4.6, 1.15, 2.3, matBark], [5.8, 2.5, 5.4, 5.3, matBlossomBright]],
+      [[1.05, 3.6, 1.05, 1.8, matBark], [4.6, 5.4, 4.6, 5.4, matPine]],
+      [[1.1, 4.2, 1.1, 2.1, matBark], [4.8, 2.4, 4.8, 4.9, matGoldTree]],
+    ];
+    const treeCells = new Map();
+    const treeCellSize = 110;
+    for (const tp of allTrees) {
+      const cx = Math.floor(tp.x / treeCellSize), cz = Math.floor(tp.z / treeCellSize);
+      const key = cx + ',' + cz;
+      if (!treeCells.has(key)) {
+        treeCells.set(key, { cx: (cx + 0.5) * treeCellSize, cz: (cz + 0.5) * treeCellSize, items: [] });
+      }
+      treeCells.get(key).items.push(tp);
+    }
+    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const tm4 = new THREE.Matrix4(), lm4 = new THREE.Matrix4(), tQuat = new THREE.Quaternion(), tEuler = new THREE.Euler();
+    const tPos = new THREE.Vector3(), tScale = new THREE.Vector3();
+    for (const cell of treeCells.values()) {
+      const lod0Buckets = new Map();
+      const lod1Buckets = new Map();
+      for (const tp of cell.items) {
+        tPos.set(tp.x - cell.cx, 0, tp.z - cell.cz);
+        tEuler.set(0, tp.ry, 0);
+        tQuat.setFromEuler(tEuler);
+        tScale.setScalar(tp.s);
+        tm4.compose(tPos, tQuat, tScale);
+        for (const child of treeArchetypes[tp.kind].children) {
+          const g = child.geometry.clone();
+          g.applyMatrix4(tm4);
+          if (!lod0Buckets.has(child.material)) lod0Buckets.set(child.material, []);
+          lod0Buckets.get(child.material).push(g);
+        }
+        for (const [w, h, d, cy, mat] of treeLod1Specs[tp.kind]) {
+          lm4.compose(new THREE.Vector3(0, cy, 0), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
+          lm4.premultiply(tm4);
+          const g = unitBoxGeo.clone();
+          g.applyMatrix4(lm4);
+          if (!lod1Buckets.has(mat)) lod1Buckets.set(mat, []);
+          lod1Buckets.get(mat).push(g);
+        }
+      }
+      const lod = new THREE.LOD();
+      lod.position.set(cell.cx, 0, cell.cz);
+      lod.addLevel(mergeBucketsIntoGroup(lod0Buckets, false, true), 0);
+      lod.addLevel(mergeBucketsIntoGroup(lod1Buckets, false, true), 88);
+      scene.add(lod);
+    }
+    treeArchetypes.forEach(g => g.traverse(o => { if (o.geometry) o.geometry.dispose(); }));
+    unitBoxGeo.dispose();
+
+    // --- 6. Light Ambient Breeze Petals (Road Interactive Petals Eliminated for Zero Lag) + Volumetric Smoke + 3D Sparks ---
+    const airPetalCount = 34;
+    const apMat = new THREE.MeshBasicMaterial({ map: petalSpriteTex, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide, depthWrite: false, color: 0xffa6c9 });
+    const airPetals = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.24, 0.24), apMat, airPetalCount);
+    airPetals.frustumCulled = false;
+    const apData = [];
+    const blossomTrees = [...treeBuckets[0], ...treeBuckets[2]];
+    function spawnFromNearbyTree(p, center) {
+      let tp = blossomTrees[Math.floor(Math.random() * blossomTrees.length)] || allTrees[0];
+      if (center) {
+        const angle = Math.random() * TAU, rad = 4 + Math.random() * 48;
+        p.x = center.x + Math.cos(angle) * rad;
+        p.z = center.z + Math.sin(angle) * rad;
+        p.y = 4.5 + Math.random() * 3.5;
+      } else {
+        const a = Math.random() * TAU, r = Math.random() * 4.2 * tp.s;
+        p.x = tp.x + Math.cos(a) * r;
+        p.y = (4.8 + Math.random() * 2.2) * tp.s;
+        p.z = tp.z + Math.sin(a) * r;
+      }
+      p.vx = (Math.random() - 0.5) * 1.4;
+      p.vy = 0.85 + Math.random() * 1.1;
+      p.vz = 0.4 + Math.random() * 1.2;
+      p.ph = Math.random() * TAU;
+    }
+    for (let i = 0; i < airPetalCount; i++) {
+      const p = {};
+      spawnFromNearbyTree(p, null);
+      p.y = 0.2 + Math.random() * 6.5;
+      apData.push(p);
+    }
+    scene.add(airPetals);
+
+    // Lightweight World-Space Volumetric Tire Smoke Pool (visibility-culled for 0 idle draw calls)
+    const smokeCount = 14;
+    const smokePool = [];
+    for (let i = 0; i < smokeCount; i++) {
+      const mat = new THREE.SpriteMaterial({ map: smokeSpriteTex, transparent: true, opacity: 0, depthWrite: false, color: 0xf7efe8 });
+      const sp = new THREE.Sprite(mat);
+      sp.visible = false;
+      scene.add(sp);
+      smokePool.push({ sp, active: false, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, baseS: 0.72, rot: 0, rSpd: 0 });
+    }
+    let smokeCursor = 0, smokeEmitAcc = 0;
+
+    // WORLD-SPACE 3D Velocity-Aligned Glowing Ember Spark Streaks (luminance > 1.95 for crisp selective bloom!)
+    const amberSparkCount = 48;
+    const hotSparkCount = 18;
+    const amberSparkMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.024, 0.024, 0.30),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(5.6, 2.55, 0.50), transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false }),
+      amberSparkCount
+    );
+    const hotSparkMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.020, 0.020, 0.20),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(6.6, 4.0, 1.4), transparent: true, opacity: 0.98, blending: THREE.AdditiveBlending, depthWrite: false }),
+      hotSparkCount
+    );
+    amberSparkMesh.frustumCulled = false;
+    hotSparkMesh.frustumCulled = false;
+    amberSparkMesh.visible = false;
+    hotSparkMesh.visible = false;
+    scene.add(amberSparkMesh);
+    scene.add(hotSparkMesh);
+
+    const sparks = [];
+    for (let i = 0; i < amberSparkCount + hotSparkCount; i++) {
+      sparks.push({ active: false, life: 0, maxLife: 0.5, x: 0, y: -20, z: 0, vx: 0, vy: 0, vz: 0, scale: 1 });
+    }
+    let sparkCursor = 0, sparkEmitAcc = 0;
+    const sparkLookM4 = new THREE.Matrix4();
+    const sparkPosV = new THREE.Vector3(), sparkTargetV = new THREE.Vector3(), sparkUpV = new THREE.Vector3(0, 1, 0), sparkScaleV = new THREE.Vector3();
+
+    function emitSparkBurst(origin, velVec, intensity = 1) {
+      const s = sparks[sparkCursor];
+      sparkCursor = (sparkCursor + 1) % sparks.length;
+      s.active = true;
+      s.life = 0;
+      s.maxLife = 0.26 + Math.random() * 0.38;
+      s.x = origin.x + (Math.random() - 0.5) * 0.14;
+      s.y = Math.max(0.05, origin.y + Math.random() * 0.08);
+      s.z = origin.z + (Math.random() - 0.5) * 0.14;
+      s.vx = velVec.x + (Math.random() - 0.5) * 4.2 * intensity;
+      s.vy = 1.6 + Math.random() * 3.8 * intensity;
+      s.vz = velVec.z + (Math.random() - 0.5) * 4.2 * intensity;
+      s.scale = (0.7 + Math.random() * 0.85) * Math.min(1.4, intensity);
+    }
+
+    // --- 7. Hero Kart RUDRA #02 + Bright Triple Rear Brake Array + Real-Time Skidmarks ---
+    const kartGroup = new THREE.Group();
+    scene.add(kartGroup);
+    const kartMat = new THREE.MeshStandardMaterial({
+      color: 0x4e586d, roughness: 0.25, metalness: 0.52, envMapIntensity: 2.65, emissive: 0x241220, emissiveIntensity: 0.44,
+    });
+
+    const brakeMat = new THREE.MeshStandardMaterial({
+      color: 0xff162c, emissive: 0xff182e, emissiveIntensity: 9.4, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.0,
+    });
+    const brakePointLight = new THREE.PointLight(0xff1e33, 1.2, 5.0, 1.6);
+    brakePointLight.position.set(0, 0.28, -1.36);
+    kartGroup.add(brakePointLight);
+
+    const tailGlow = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.065, 0.06), brakeMat);
+    tailGlow.position.set(0, 0.50, -1.01);
+    kartGroup.add(tailGlow);
+    for (const sx of [-0.34, 0.34]) {
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.05, 0.06), brakeMat);
+      pod.position.set(sx, 0.42, -0.98);
+      kartGroup.add(pod);
+    }
+    const upperTail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, 0.05), brakeMat);
+    upperTail.position.set(0, 0.92, -0.78);
+    kartGroup.add(upperTail);
+
+    new GLTFLoader().load('./assets/rudra-kart-web-75k.glb', (gltf) => {
+      const m = gltf.scene;
+      m.traverse(o => {
+        if (o.isMesh) {
+          o.material = kartMat;
+          o.castShadow = true; o.receiveShadow = false;
+        }
+      });
+      const box = new THREE.Box3().setFromObject(m);
+      const size = box.getSize(new THREE.Vector3());
+      m.scale.setScalar(2.05 / Math.max(size.x, size.y, size.z));
+      const box2 = new THREE.Box3().setFromObject(m);
+      const c = box2.getCenter(new THREE.Vector3());
+      m.position.set(-c.x, -box2.min.y, -c.z);
+      kartGroup.add(m);
+    });
+
+    const skidCount = 260;
+    const skidMesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.24, 0.65),
+      new THREE.MeshBasicMaterial({ color: 0x0b0b0e, transparent: true, opacity: 0.52, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+      skidCount
+    );
+    skidMesh.frustumCulled = false;
+    for (let i = 0; i < skidCount; i++) { dummy.position.set(0, -10, 0); dummy.updateMatrix(); skidMesh.setMatrixAt(i, dummy.matrix); }
+    scene.add(skidMesh);
+    let skidIdx = 0, skidAccum = 0;
+
+    // Speed-Sense Effect: 3D Air-Stream Speed Lines (InstancedMesh ring around peripheral view cone)
+    const windCount = 34;
+    const windMat = new THREE.MeshBasicMaterial({
+      color: 0xffeef6, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const windLines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.018, 0.018, 1.0), windMat, windCount);
+    windLines.frustumCulled = false;
+    const windState = Array.from({ length: windCount }, (_, i) => ({
+      ang: (i / windCount) * TAU + (i % 3) * 0.21,
+      rad: 2.15 + ((i * 37) % 100) / 100 * 3.6,
+      t: (i / windCount),
+      spdMul: 0.85 + ((i * 19) % 10) * 0.04,
+    }));
+    scene.add(windLines);
+
+    // Speed-Sense Effect: Twin Rear Tire / Aero Vortex Wake Ribbons (> 125 km/h or Nitro)
+    const wakeSegs = 14;
+    const wakeMat = new THREE.MeshBasicMaterial({
+      color: 0xffd8e8, transparent: true, opacity: 0.0, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    function createWakeRibbon() {
+      const pts = Array.from({ length: wakeSegs }, () => new THREE.Vector3());
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(wakeSegs * 2 * 3);
+      const idx = [];
+      for (let i = 0; i < wakeSegs - 1; i++) {
+        const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+        idx.push(a, b, c, b, d, c);
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      const mesh = new THREE.Mesh(geo, wakeMat);
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      return { pts, pos, geo, mesh, initialized: false };
+    }
+    const wakeRibbons = [createWakeRibbon(), createWakeRibbon()];
+
+    // --- 8. Playable GTA / Forza Physics + Auto Demo Handoff + Mini-Map ---
+    let controlMode = 'auto'; // crash-proof Out-In-Out showcase by default; switches to 'manual' on any drive key!
+    let camMode = 'hero';     // 'hero' (close Forza chase), 'wide', 'orbit'
+    let shadersOn = true;
+    const keys = { left: false, right: false, up: false, down: false, space: false, shift: false };
+
+    // Precompute Crash-Proof Out-In-Out Racing Line & Lookahead Corner Speed Profile for Auto Demo!
+    const rawApexLats = new Float32Array(SAMPLES);
+    for (let i = 0; i < SAMPLES; i++) {
+      let cApex = 0, cWide = 0;
+      for (let k = -4; k <= 4; k++) cApex += trackFrames[(i + k + SAMPLES) % SAMPLES].curv;
+      for (let k = -18; k <= 18; k++) cWide += trackFrames[(i + k + SAMPLES) % SAMPLES].curv;
+      cApex /= 9; cWide /= 37;
+      // Right turn (curv < 0) -> inside apex at +lat; subtract wider curve avg for smooth out-in-out entry/exit!
+      rawApexLats[i] = THREE.MathUtils.clamp((-cApex * 1.15) - (-cWide * 0.55), -2.85, 2.85);
+    }
+    const smoothAutoLats = new Float32Array(SAMPLES);
+    const autoTargetSpds = new Float32Array(SAMPLES);
+    for (let i = 0; i < SAMPLES; i++) {
+      let lSum = 0;
+      for (let k = -7; k <= 7; k++) lSum += rawApexLats[(i + k + SAMPLES) % SAMPLES];
+      smoothAutoLats[i] = lSum / 15;
+      // Look ahead ~84m (22 samples) for high-speed braking zones -> blistering 118–242 km/h Auto Demo pace!
+      let maxAbsCurv = 0;
+      for (let k = 0; k <= 22; k++) {
+        maxAbsCurv = Math.max(maxAbsCurv, Math.abs(trackFrames[(i + k) % SAMPLES].curv));
+      }
+      autoTargetSpds[i] = THREE.MathUtils.clamp(78.0 - maxAbsCurv * 11.5, 38.0, 78.0);
+    }
+    function sampleTrackArray(arr, u) {
+      const nu = ((u % 1) + 1) % 1;
+      const fi = nu * SAMPLES;
+      const idx = Math.floor(fi) % SAMPLES;
+      const next = (idx + 1) % SAMPLES;
+      return arr[idx] * (1 - (fi - Math.floor(fi))) + arr[next] * (fi - Math.floor(fi));
+    }
+
+    const kartPos = new THREE.Vector3();
+    let kartHeading = Math.PI;
+    let vx = 0, vz = 0;
+    let nearestHint = 0;
+    let autoU = 0.992, autoSpd = 46, autoLat = 0, autoDrift = 0;
+    let revTimer = 0;
+    let driftScore = 0;
+    let lapNum = 1, lapTime = 0, bestLap = null, sectorMask = 0;
+
+    function resetToGrid(keepMode = false) {
+      const f = getTrackFrame(0.992);
+      kartPos.copy(f.pos);
+      kartHeading = Math.atan2(f.tan.x, f.tan.z);
+      autoU = 0.992;
+      autoLat = sampleTrackArray(smoothAutoLats, autoU);
+      autoDrift = 0;
+      autoSpd = 46;
+      const initSpd = (keepMode && controlMode === 'auto') ? 46 : 0;
+      vx = f.tan.x * initSpd;
+      vz = f.tan.z * initSpd;
+      nearestHint = Math.floor(0.992 * SAMPLES);
+      lapTime = 0; lapNum = 1; bestLap = null; sectorMask = 0; driftScore = 0;
+      if (!keepMode) setControlMode('manual');
+    }
+    const initFrame = getTrackFrame(0.992);
+    autoLat = sampleTrackArray(smoothAutoLats, 0.992);
+    kartPos.copy(initFrame.pos).addScaledVector(initFrame.right, autoLat);
+    kartHeading = Math.atan2(initFrame.tan.x, initFrame.tan.z);
+    vx = initFrame.tan.x * autoSpd;
+    vz = initFrame.tan.z * autoSpd;
+    nearestHint = Math.floor(0.992 * SAMPLES);
+
+    const camPos = kartPos.clone().addScaledVector(initFrame.tan, -2.75).add(new THREE.Vector3(0, 1.15, 0));
+    const camLook = kartPos.clone().addScaledVector(initFrame.tan, 4.8).add(new THREE.Vector3(0, 0.62, 0));
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+
+    function setControlMode(m) {
+      if (m === 'auto' && controlMode !== 'auto') {
+        const curNear = findNearestFrame(kartPos.x, kartPos.z, nearestHint);
+        autoU = curNear.frame.u;
+        autoLat = THREE.MathUtils.clamp(curNear.signedLat, -3.5, 3.5);
+        autoSpd = Math.max(36, Math.hypot(vx, vz));
+        autoDrift = 0;
+      }
+      controlMode = m;
+      document.getElementById('drv-manual').classList.toggle('active', m === 'manual');
+      document.getElementById('drv-auto').classList.toggle('active', m === 'auto');
+    }
+    document.getElementById('drv-manual').onclick = () => setControlMode('manual');
+    document.getElementById('drv-auto').onclick = () => setControlMode('auto');
+
+    function setCamMode(m) {
+      camMode = m;
+      orbit.enabled = (m === 'orbit');
+      if (orbit.enabled) orbit.target.copy(kartPos).add(new THREE.Vector3(0, 0.65, 0));
+      document.getElementById('cam-hero').classList.toggle('active', m === 'hero');
+      document.getElementById('cam-wide').classList.toggle('active', m === 'wide');
+      document.getElementById('cam-orbit').classList.toggle('active', m === 'orbit');
+    }
+    document.getElementById('cam-hero').onclick = () => setCamMode('hero');
+    document.getElementById('cam-wide').onclick = () => setCamMode('wide');
+    document.getElementById('cam-orbit').onclick = () => setCamMode('orbit');
+    document.getElementById('btn-reset').onclick = () => resetToGrid(true);
+
+    function triggerKartRev() {
+      revTimer = 1.25;
+      kartCard.classList.toggle('hidden');
+      const fwd = new THREE.Vector3(Math.sin(kartHeading), 0, Math.cos(kartHeading));
+      for (let i = 0; i < 18; i++) {
+        const backVel = new THREE.Vector3(-fwd.x * 8, 0, -fwd.z * 8);
+        emitSparkBurst(kartPos.clone().addScaledVector(fwd, -0.8), backVel, 1.4);
+      }
+    }
+    document.getElementById('btn-rev').onclick = triggerKartRev;
+
+    const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+    let downPos = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('pointerdown', e => { downPos = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.intersectObject(kartGroup, true).length > 0) triggerKartRev();
+    });
+
+    const fxBtn = document.getElementById('fx-toggle');
+    fxBtn.onclick = () => {
+      shadersOn = !shadersOn;
+      fxBtn.classList.toggle('active', shadersOn);
+      fxBtn.textContent = shadersOn ? 'Bloom: ON' : 'Bloom: OFF';
+    };
+
+    // Optional Procedural Web Audio Engine + Wind + Tire Screech + Curb Synth (Zero External Assets, 0 GPU Cost)
+    let soundOn = false, audioCtx = null, engOsc1 = null, engOsc2 = null, engGain = null, windGain = null, screechGain = null, engFilter = null;
+    const sndBtn = document.getElementById('snd-toggle');
+    function initRaceAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      const master = audioCtx.createGain(); master.gain.value = 0.24; master.connect(audioCtx.destination);
+      engFilter = audioCtx.createBiquadFilter(); engFilter.type = 'lowpass'; engFilter.frequency.value = 340; engFilter.connect(master);
+      engGain = audioCtx.createGain(); engGain.gain.value = 0.0; engGain.connect(engFilter);
+      engOsc1 = audioCtx.createOscillator(); engOsc1.type = 'sawtooth'; engOsc1.frequency.value = 58; engOsc1.connect(engGain); engOsc1.start();
+      engOsc2 = audioCtx.createOscillator(); engOsc2.type = 'triangle'; engOsc2.frequency.value = 116; engOsc2.connect(engGain); engOsc2.start();
+      const nBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+      const nDat = nBuf.getChannelData(0);
+      for (let i = 0; i < nDat.length; i++) nDat[i] = Math.random() * 2 - 1;
+      const windSrc = audioCtx.createBufferSource(); windSrc.buffer = nBuf; windSrc.loop = true;
+      const windFilt = audioCtx.createBiquadFilter(); windFilt.type = 'bandpass'; windFilt.frequency.value = 520; windFilt.Q.value = 0.7;
+      windGain = audioCtx.createGain(); windGain.gain.value = 0.0;
+      windSrc.connect(windFilt); windFilt.connect(windGain); windGain.connect(master); windSrc.start();
+      const scrSrc = audioCtx.createBufferSource(); scrSrc.buffer = nBuf; scrSrc.loop = true;
+      const scrFilt = audioCtx.createBiquadFilter(); scrFilt.type = 'bandpass'; scrFilt.frequency.value = 1650; scrFilt.Q.value = 4.5;
+      screechGain = audioCtx.createGain(); screechGain.gain.value = 0.0;
+      scrSrc.connect(scrFilt); scrFilt.connect(screechGain); screechGain.connect(master); scrSrc.start();
+    }
+    sndBtn.onclick = () => {
+      soundOn = !soundOn;
+      if (soundOn) { initRaceAudio(); if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); }
+      sndBtn.classList.toggle('active', soundOn);
+      sndBtn.textContent = soundOn ? 'Sound: ON' : 'Sound: OFF';
+    };
+
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      let isDriveKey = true;
+      if (e.key === 'ArrowLeft' || k === 'a') keys.left = true;
+      else if (e.key === 'ArrowRight' || k === 'd') keys.right = true;
+      else if (e.key === 'ArrowUp' || k === 'w') keys.up = true;
+      else if (e.key === 'ArrowDown' || k === 's') keys.down = true;
+      else if (e.code === 'Space') { keys.space = true; e.preventDefault(); }
+      else if (e.key === 'Shift') keys.shift = true;
+      else isDriveKey = false;
+      if (isDriveKey && controlMode !== 'manual') setControlMode('manual');
+    });
+    window.addEventListener('keyup', e => {
+      const k = e.key.toLowerCase();
+      if (e.key === 'ArrowLeft' || k === 'a') keys.left = false;
+      else if (e.key === 'ArrowRight' || k === 'd') keys.right = false;
+      else if (e.key === 'ArrowUp' || k === 'w') keys.up = false;
+      else if (e.key === 'ArrowDown' || k === 's') keys.down = false;
+      else if (e.code === 'Space') keys.space = false;
+      else if (e.key === 'Shift') keys.shift = false;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.setSize(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2));
+    });
+
+    // Live BIC Track Mini-Map setup
+    const mmCanvas = document.getElementById('minimap');
+    const mmCtx = mmCanvas.getContext('2d');
+    const xs = BIC_PTS.map(p => p[0]), zs = BIC_PTS.map(p => p[1]);
+    const minX = Math.min(...xs) - 18, maxX = Math.max(...xs) + 18;
+    const minZ = Math.min(...zs) - 18, maxZ = Math.max(...zs) + 18;
+    const mmW = mmCanvas.width, mmH = mmCanvas.height;
+    const mmScale = Math.min((mmW - 14) / (maxX - minX), (mmH - 14) / (maxZ - minZ));
+    const toMM = (wx, wz) => [
+      (mmW - (maxX - minX) * mmScale) / 2 + (wx - minX) * mmScale,
+      (mmH - (maxZ - minZ) * mmScale) / 2 + (wz - minZ) * mmScale,
+    ];
+
+    function drawMinimap() {
+      mmCtx.clearRect(0, 0, mmW, mmH);
+      mmCtx.beginPath();
+      trackFrames.forEach((f, idx) => {
+        const [mx, my] = toMM(f.pos.x, f.pos.z);
+        if (idx === 0) mmCtx.moveTo(mx, my); else mmCtx.lineTo(mx, my);
+      });
+      mmCtx.closePath();
+      mmCtx.strokeStyle = 'rgba(255,255,255,0.28)';
+      mmCtx.lineWidth = 4.5;
+      mmCtx.stroke();
+      mmCtx.strokeStyle = '#ff9c5a';
+      mmCtx.lineWidth = 2;
+      mmCtx.stroke();
+      // Start line marker
+      const [sx, sy] = toMM(trackFrames[0].pos.x, trackFrames[0].pos.z);
+      mmCtx.fillStyle = '#ffffff';
+      mmCtx.fillRect(sx - 2, sy - 2, 4, 4);
+      // Player Kart live dot
+      const [kx, ky] = toMM(kartPos.x, kartPos.z);
+      mmCtx.beginPath();
+      mmCtx.arc(kx, ky, 4.2, 0, TAU);
+      mmCtx.fillStyle = '#ff3b7f';
+      mmCtx.fill();
+      mmCtx.strokeStyle = '#ffffff';
+      mmCtx.lineWidth = 1.4;
+      mmCtx.stroke();
+    }
+
+    // --- 9. Main Physics, World-Space Particles & Render Loop ---
+    const clock = new THREE.Clock();
+    const sunProj = new THREE.Vector3();
+    let fpsFrames = 0, fpsTimer = 0, prevSpeed = 0, accelSmoothed = 0;
+    const windForward = new THREE.Vector3(), windRight = new THREE.Vector3(), windUp = new THREE.Vector3(0, 1, 0);
+    const windPos = new THREE.Vector3(), windLookAtPos = new THREE.Vector3();
+    const _camDir = new THREE.Vector3(), _desCam = new THREE.Vector3(), _desLook = new THREE.Vector3(), _camRightV = new THREE.Vector3(), _camUpLoc = new THREE.Vector3(), _tmpV = new THREE.Vector3(), _tmpVel = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+      lapTime += dt;
+
+      const near = findNearestFrame(kartPos.x, kartPos.z, nearestHint);
+      nearestHint = near.idx;
+
+      let handbrake = false, nitro = false, brakeRev = 0, autoBraking = false;
+      let nfX = Math.sin(kartHeading), nfZ = Math.cos(kartHeading), nrX = -nfZ, nrZ = nfX;
+      let vFwd = vx * nfX + vz * nfZ;
+      let afterNear = near;
+
+      if (controlMode === 'manual') {
+        const throttle = keys.up ? 1 : 0;
+        brakeRev = keys.down ? 1 : 0;
+        const steerIn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+        handbrake = keys.space;
+        nitro = keys.shift;
+        for (const bp of boostFrames) {
+          if ((kartPos.x - bp.x) ** 2 + (kartPos.z - bp.z) ** 2 < 5.5) nitro = true;
+        }
+
+        // 1) Update Steering & Kart Heading FIRST so world (vx, vz) preserves real drift inertia!
+        const spdMag = Math.hypot(vx, vz);
+        const steerAuth = Math.min(1.0, spdMag / 5.0);
+        const revFlip = vFwd >= -0.3 ? 1 : -1;
+        const curSlip = (vFwd > 2.5 && spdMag > 3.0) ? angleDiff(kartHeading, Math.atan2(vx, vz)) : 0;
+        const slipExcess = Math.max(0, Math.abs(curSlip) - 0.52);
+        const overYawDamp = (slipExcess > 0 && Math.sign(-steerIn) === Math.sign(curSlip))
+          ? Math.max(0.0, 1.0 - slipExcess / 0.24)
+          : 1.0;
+        const turnRate = (handbrake ? 1.38 : 1.15) * steerAuth * revFlip * overYawDamp;
+        kartHeading -= steerIn * turnRate * dt;
+
+        // 2) Project World Velocity onto NEW Heading -> Real Forza Slip & Inertia!
+        nfX = Math.sin(kartHeading); nfZ = Math.cos(kartHeading);
+        nrX = -nfZ; nrZ = nfX;
+        vFwd = vx * nfX + vz * nfZ;
+        let vLat = vx * nrX + vz * nrZ;
+
+        const offTrack = Math.abs(near.signedLat) > HALF_W;
+        const maxForward = (nitro ? 48 : 39) * (offTrack ? 0.85 : 1.0);
+        if (throttle > 0) vFwd += throttle * (nitro ? 46 : (handbrake ? 36 : 32)) * dt;
+        if (brakeRev > 0) {
+          if (vFwd > 0.6) vFwd -= 42 * dt;
+          else vFwd = Math.max(-14, vFwd - 18 * dt);
+        }
+        const dragRate = (throttle === 0 && brakeRev === 0) ? (offTrack ? 1.7 : 0.8) : (offTrack ? 0.85 : 0.16);
+        vFwd *= Math.exp(-dragRate * dt);
+        vFwd = THREE.MathUtils.clamp(vFwd, -14, maxForward);
+
+        const lateralGrip = handbrake ? 3.55 : (Math.abs(steerIn) > 0.4 && vFwd > 22 ? 5.2 : 7.8);
+        vLat *= Math.exp(-lateralGrip * dt);
+
+        vx = nfX * vFwd + nrX * vLat;
+        vz = nfZ * vFwd + nrZ * vLat;
+        kartPos.x += vx * dt;
+        kartPos.z += vz * dt;
+
+        afterNear = findNearestFrame(kartPos.x, kartPos.z, nearestHint);
+        nearestHint = afterNear.idx;
+        const maxLat = RAIL_OFF - 1.1;
+        if (Math.abs(afterNear.signedLat) > maxLat) {
+          const sgn = Math.sign(afterNear.signedLat);
+          const pushBack = Math.abs(afterNear.signedLat) - maxLat;
+          kartPos.x -= afterNear.frame.right.x * sgn * pushBack;
+          kartPos.z -= afterNear.frame.right.z * sgn * pushBack;
+          const vNorm = vx * afterNear.frame.right.x + vz * afterNear.frame.right.z;
+          if (vNorm * sgn > 0) {
+            vx -= afterNear.frame.right.x * vNorm * 1.15;
+            vz -= afterNear.frame.right.z * vNorm * 1.15;
+            emitSparkBurst(kartPos.clone().addScaledVector(afterNear.frame.right, sgn * 0.65), new THREE.Vector3(-vx * 0.25, 0, -vz * 0.25), 1.3);
+          }
+        }
+      } else {
+        // High-Speed Crash-Proof Out-In-Out Racing Line around BIC!
+        const desiredSpd = sampleTrackArray(autoTargetSpds, autoU);
+        autoBraking = autoSpd > desiredSpd + 1.8;
+        const rate = autoSpd < desiredSpd ? 22.0 : 30.0;
+        autoSpd += (desiredSpd - autoSpd) * Math.min(1, dt * (rate / 12));
+        autoU = (autoU + (autoSpd * dt) / TOTAL_LEN) % 1;
+
+        const targetLat = sampleTrackArray(smoothAutoLats, autoU);
+        autoLat += (targetLat - autoLat) * Math.min(1, dt * 7.5);
+
+        const du = 0.0035;
+        const fPrev = getTrackFrame(autoU - du);
+        const fCurr = getTrackFrame(autoU);
+        const fNext = getTrackFrame(autoU + du);
+        const pPrev = fPrev.pos.clone().addScaledVector(fPrev.right, sampleTrackArray(smoothAutoLats, autoU - du));
+        const pCurr = fCurr.pos.clone().addScaledVector(fCurr.right, autoLat);
+        const pNext = fNext.pos.clone().addScaledVector(fNext.right, sampleTrackArray(smoothAutoLats, autoU + du));
+
+        kartPos.copy(pCurr);
+        const pDir = pNext.sub(pPrev).normalize();
+        const pathYaw = Math.atan2(pDir.x, pDir.z);
+        const targetAutoDrift = THREE.MathUtils.clamp(fCurr.curv * (autoSpd / 52) * 0.22, -0.44, 0.44);
+        autoDrift += (targetAutoDrift - autoDrift) * Math.min(1, dt * 7.5);
+
+        kartHeading = pathYaw + autoDrift;
+        vx = pDir.x * autoSpd;
+        vz = pDir.z * autoSpd;
+        nfX = Math.sin(kartHeading); nfZ = Math.cos(kartHeading);
+        nrX = -nfZ; nrZ = nfX;
+        vFwd = autoSpd;
+        afterNear = findNearestFrame(kartPos.x, kartPos.z, nearestHint);
+        nearestHint = afterNear.idx;
+      }
+
+      // Track Lap & Sector Progression around BIC
+      const uNow = afterNear.frame.u;
+      if (uNow > 0.22 && uNow < 0.45) sectorMask |= 1;
+      if (uNow > 0.50 && uNow < 0.72) sectorMask |= 2;
+      if (uNow > 0.76 && uNow < 0.94) sectorMask |= 4;
+      if (uNow < 0.04 && sectorMask === 7) {
+        if (bestLap === null || lapTime < bestLap) bestLap = lapTime;
+        lapNum++; lapTime = 0; sectorMask = 0;
+      }
+
+      const speedNow = Math.hypot(vx, vz);
+      const velAngle = speedNow > 1.2 ? Math.atan2(vx, vz) : kartHeading;
+      const slipAngle = (vFwd > 2.5 && speedNow > 3.0) ? angleDiff(kartHeading, velAngle) : 0;
+      const isDrifting = (Math.abs(slipAngle) > 0.14 && speedNow > 6.0) || (handbrake && speedNow > 5.0) || revTimer > 0;
+      if (revTimer > 0) revTimer = Math.max(0, revTimer - dt);
+      if (isDrifting && speedNow > 8) driftScore += Math.round(Math.abs(THREE.MathUtils.radToDeg(slipAngle)) * (speedNow / 18) * dt * 12);
+
+      // Update Brake Lights & Point Light intensity (signature warm tail glow on asphalt)
+      const braking = brakeRev > 0 || handbrake || autoBraking || Math.abs(slipAngle) > 0.16 || revTimer > 0;
+      brakeMat.emissiveIntensity = braking ? 12.5 : 9.4;
+      brakePointLight.intensity = braking ? 2.4 : 1.2;
+
+      const rawAccel = dt > 0.001 ? (speedNow - prevSpeed) / dt : 0;
+      prevSpeed = speedNow;
+      accelSmoothed += (THREE.MathUtils.clamp(rawAccel, -28, 28) - accelSmoothed) * Math.min(1, dt * 8.0);
+      const speedFactor = THREE.MathUtils.clamp((speedNow - 24) / 54, 0, 1);
+      const onCurb = Math.abs(afterNear.signedLat) > HALF_W - 0.62 && speedNow > 8;
+      vibrancyPass.uniforms.uSpeed.value = shadersOn ? THREE.MathUtils.clamp(speedFactor + (nitro ? 0.22 : 0), 0, 1) : 0;
+
+      // Apply World Transform to Kart (with aero accel squat, brake dive & high-RPM engine buzz!)
+      const highBuzz = speedFactor * Math.sin(elapsed * 52) * 0.004;
+      kartGroup.position.set(kartPos.x, 0.02 + Math.sin(elapsed * 26) * (speedNow > 1 ? 0.006 : 0.002) + highBuzz + (onCurb ? Math.sin(elapsed * 68) * 0.012 : 0), kartPos.z);
+      kartGroup.rotation.y = kartHeading;
+      kartGroup.rotation.z = THREE.MathUtils.clamp(-slipAngle * 0.12, -0.09, 0.09) + (onCurb ? Math.sin(elapsed * 62) * 0.02 : 0);
+      const pitchDyn = revTimer > 0 ? Math.sin(elapsed * 42) * 0.024 : (brakeRev > 0 || autoBraking ? 0.036 : THREE.MathUtils.clamp(-accelSmoothed * 0.0016, -0.028, 0.025));
+      kartGroup.rotation.x = pitchDyn;
+
+      sun.position.set(kartPos.x + 35, 52, kartPos.z - 35);
+      sun.target.position.copy(kartPos);
+      sun.target.updateMatrixWorld();
+
+      // Update 3 nearest pooled dynamic warm road PointLights around & ahead of kart (zero shader overhead)
+      const lx = kartPos.x + nfX * 9.0, lz = kartPos.z + nfZ * 9.0;
+      let b0 = null, b1 = null, b2 = null, d0 = Infinity, d1 = Infinity, d2 = Infinity;
+      for (let i = 0; i < circuitLamps.length; i++) {
+        const lp = circuitLamps[i], dx = lp.bulbPos.x - lx, dz = lp.bulbPos.z - lz;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < d0) { d2 = d1; b2 = b1; d1 = d0; b1 = b0; d0 = dSq; b0 = lp; }
+        else if (dSq < d1) { d2 = d1; b2 = b1; d1 = dSq; b1 = lp; }
+        else if (dSq < d2) { d2 = dSq; b2 = lp; }
+      }
+      if (b0) roadPointLights[0].position.copy(b0.bulbPos);
+      if (b1) roadPointLights[1].position.copy(b1.bulbPos);
+      if (b2) roadPointLights[2].position.copy(b2.bulbPos);
+
+      // Ultra-Close Hero Chase Cam vs Wide Forza vs Orbit + Dynamic FOV, Elastic Lag & Curb/Speed Shake!
+      if (camMode !== 'orbit') {
+        const speedRatio = THREE.MathUtils.clamp(speedNow / 76, 0, 1);
+        const speedNorm = THREE.MathUtils.clamp((speedNow - 10) / 68, 0, 1);
+        const isHero = (camMode === 'hero');
+        const springLag = THREE.MathUtils.clamp(accelSmoothed * 0.015, -0.22, 0.45) + (nitro ? 0.24 : 0);
+        const camDist = (isHero ? (2.68 + speedRatio * 0.42) : (4.35 + speedRatio * 0.75)) + springLag;
+        const camHeight = isHero ? (1.14 + speedRatio * 0.10) : (1.58 + speedRatio * 0.14);
+        const followYaw = kartHeading - slipAngle * 0.48; // smooth chase behind drift direction!
+        _camDir.set(Math.sin(followYaw), 0, Math.cos(followYaw));
+        _desCam.copy(kartPos).addScaledVector(_camDir, -camDist); _desCam.y += camHeight;
+        _desLook.copy(kartPos).addScaledVector(_camDir, isHero ? 4.8 : 7.5); _desLook.y += isHero ? 0.62 : 0.74;
+
+        camPos.lerp(_desCam, Math.min(1, dt * 14.5));
+        camLook.lerp(_desLook, Math.min(1, dt * 16.5));
+        _camRightV.set(-_camDir.z, 0, _camDir.x);
+        const speedShake = speedFactor * speedFactor * 0.016;
+        const curbShake = onCurb ? 0.026 : 0;
+        const sx = (Math.sin(elapsed * 43) * 0.6 + Math.sin(elapsed * 71) * 0.4) * (speedShake + curbShake * 0.6);
+        const sy = (Math.cos(elapsed * 53) * 0.6 + Math.sin(elapsed * 89) * 0.4) * (speedShake * 0.8 + curbShake);
+        camera.position.copy(camPos).addScaledVector(_camRightV, sx); camera.position.y += sy;
+        camera.lookAt(camLook);
+
+        const accelFov = THREE.MathUtils.clamp(accelSmoothed * 0.14, -1.5, 3.5);
+        const targetFov = (isHero ? 49 : 53) + Math.pow(speedNorm, 1.15) * 23 + accelFov + (nitro ? 6 : 0);
+        if (Math.abs(camera.fov - targetFov) > 0.05) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+          camera.updateProjectionMatrix();
+        }
+      } else {
+        orbit.update();
+      }
+      skyMesh.position.copy(camera.position);
+      sunMesh.position.copy(camera.position).addScaledVector(SUN_DIR, 1150);
+      sunMesh.lookAt(camera.position);
+
+      // Update Peripheral 3D Wind Speed Lines & High-Speed Aero Wake Ribbons + Procedural Engine Audio
+      const windOpacity = (camMode !== 'orbit' && speedNow > 26) ? THREE.MathUtils.clamp((speedNow - 26) / 42, 0, 1) * 0.44 : 0;
+      windMat.opacity = windOpacity;
+      if (windOpacity > 0.02) {
+        windLines.visible = true;
+        windForward.subVectors(camLook, camera.position).normalize();
+        windRight.crossVectors(windForward, windUp).normalize();
+        _camUpLoc.crossVectors(windRight, windForward).normalize();
+        const streakLen = 1.2 + speedFactor * 3.4 + (nitro ? 1.2 : 0);
+        for (let i = 0; i < windCount; i++) {
+          const w = windState[i];
+          w.t = (w.t + dt * (speedNow * 0.045 * w.spdMul)) % 1;
+          const distZ = 24.0 * (1 - w.t) - 1.5;
+          const rad = w.rad * (0.65 + (1 - w.t) * 0.65);
+          windPos.copy(camera.position)
+            .addScaledVector(windForward, distZ)
+            .addScaledVector(windRight, Math.cos(w.ang) * rad)
+            .addScaledVector(_camUpLoc, Math.sin(w.ang) * rad * 0.65 + 0.35);
+          windLookAtPos.copy(windPos).add(windForward);
+          sparkLookM4.lookAt(windLookAtPos, windPos, windUp);
+          sparkScaleV.set(1, 1, streakLen);
+          sparkLookM4.scale(sparkScaleV);
+          sparkLookM4.setPosition(windPos);
+          windLines.setMatrixAt(i, sparkLookM4);
+        }
+        windLines.instanceMatrix.needsUpdate = true;
+      } else {
+        windLines.visible = false;
+      }
+
+      const wakeAlpha = speedNow > 40 ? THREE.MathUtils.clamp((speedNow - 40) / 30, 0, 1) * (nitro ? 0.28 : 0.16) : 0;
+      wakeMat.opacity = wakeAlpha;
+      for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+        const rb = wakeRibbons[sideIdx];
+        rb.mesh.visible = wakeAlpha > 0.01;
+        const sx = sideIdx === 0 ? -0.56 : 0.56;
+        _tmpV.set(sx, 0.24, -0.92).applyAxisAngle(sparkUpV, kartHeading).add(kartPos);
+        if (!rb.initialized || _tmpV.distanceToSquared(rb.pts[0]) > 36) {
+          for (let j = 0; j < wakeSegs; j++) rb.pts[j].copy(_tmpV);
+          rb.initialized = true;
+        } else {
+          for (let j = wakeSegs - 1; j > 0; j--) rb.pts[j].copy(rb.pts[j - 1]);
+          rb.pts[0].copy(_tmpV);
+        }
+        if (wakeAlpha > 0.01) {
+          for (let j = 0; j < wakeSegs; j++) {
+            const p = rb.pts[j], hw = 0.025 * (1 - j / wakeSegs);
+            const o = j * 6;
+            rb.pos[o] = p.x - nrX * hw; rb.pos[o + 1] = p.y; rb.pos[o + 2] = p.z - nrZ * hw;
+            rb.pos[o + 3] = p.x + nrX * hw; rb.pos[o + 4] = p.y; rb.pos[o + 5] = p.z + nrZ * hw;
+          }
+          rb.geo.attributes.position.needsUpdate = true;
+        }
+      }
+
+      if (soundOn && audioCtx) {
+        const rpmRatio = THREE.MathUtils.clamp(speedNow / 76, 0, 1);
+        const now = audioCtx.currentTime;
+        const baseFreq = 52 + rpmRatio * 145 + (revTimer > 0 ? 48 : 0) + (nitro ? 25 : 0);
+        engOsc1.frequency.setTargetAtTime(baseFreq, now, 0.04);
+        engOsc2.frequency.setTargetAtTime(baseFreq * 2.01, now, 0.04);
+        engFilter.frequency.setTargetAtTime(280 + rpmRatio * 1200 + (onCurb ? 400 : 0), now, 0.05);
+        engGain.gain.setTargetAtTime(0.18 + rpmRatio * 0.20, now, 0.05);
+        windGain.gain.setTargetAtTime(Math.pow(speedFactor, 1.8) * 0.35, now, 0.06);
+        screechGain.gain.setTargetAtTime(isDrifting ? THREE.MathUtils.clamp(Math.abs(slipAngle) * 0.35, 0.04, 0.16) : 0.0, now, 0.04);
+      } else if (audioCtx && engGain) {
+        const now = audioCtx.currentTime;
+        engGain.gain.setTargetAtTime(0, now, 0.05);
+        windGain.gain.setTargetAtTime(0, now, 0.05);
+        screechGain.gain.setTargetAtTime(0, now, 0.05);
+      }
+
+      // Skidmarks + World-Space Volumetric Drift Smoke + 3D Velocity-Aligned Sparks!
+      skidAccum += speedNow * dt;
+      if (isDrifting && skidAccum > 0.42) {
+        skidAccum = 0;
+        for (const sx of [-0.48, 0.48]) {
+          _tmpV.set(sx, 0.029, -0.72).applyAxisAngle(sparkUpV, kartHeading).add(kartPos);
+          dummy.position.copy(_tmpV);
+          dummy.rotation.set(-Math.PI / 2, velAngle, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          skidMesh.setMatrixAt(skidIdx, dummy.matrix);
+          skidIdx = (skidIdx + 1) % skidCount;
+        }
+        skidMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      smokeEmitAcc += dt * (isDrifting ? 22 : (speedNow > 5 ? 4 : 0));
+      while (smokeEmitAcc >= 1) {
+        smokeEmitAcc -= 1;
+        const sm = smokePool[smokeCursor];
+        smokeCursor = (smokeCursor + 1) % smokeCount;
+        const side = (smokeCursor % 2 === 0 ? -0.46 : 0.46);
+        _tmpV.set(side, 0.16, -0.82).applyAxisAngle(sparkUpV, kartHeading).add(kartPos);
+        sm.active = true;
+        sm.sp.visible = true;
+        sm.life = 0;
+        sm.maxLife = isDrifting ? (0.65 + Math.random() * 0.45) : 0.42;
+        sm.sp.position.copy(_tmpV);
+        sm.vx = -vx * 0.12 + (Math.random() - 0.5) * 1.1;
+        sm.vy = 0.55 + Math.random() * 0.55;
+        sm.vz = -vz * 0.12 + (Math.random() - 0.5) * 1.1;
+        sm.baseS = isDrifting ? (0.72 + Math.random() * 0.35) : 0.42;
+        sm.rot = Math.random() * TAU;
+        sm.rSpd = (Math.random() - 0.5) * 2.2;
+      }
+      for (const sm of smokePool) {
+        if (!sm.active) continue;
+        sm.life += dt;
+        const t = sm.life / sm.maxLife;
+        if (t >= 1) { sm.active = false; sm.sp.material.opacity = 0; sm.sp.visible = false; continue; }
+        sm.sp.position.x += sm.vx * dt;
+        sm.sp.position.y += sm.vy * dt;
+        sm.sp.position.z += sm.vz * dt;
+        sm.vx *= Math.exp(-2.2 * dt); sm.vz *= Math.exp(-2.2 * dt);
+        sm.rot += sm.rSpd * dt;
+        sm.sp.scale.setScalar(sm.baseS * (1 + t * 3.4));
+        sm.sp.material.rotation = sm.rot;
+        sm.sp.material.opacity = Math.pow(1 - t, 1.35) * (isDrifting ? 0.22 : 0.10);
+      }
+
+      sparkEmitAcc += dt * (isDrifting ? 44 : 0);
+      while (sparkEmitAcc >= 1) {
+        sparkEmitAcc -= 1;
+        const side = (sparkCursor % 2 === 0 ? -0.45 : 0.45);
+        _tmpV.set(side, 0.06, -0.78).applyAxisAngle(sparkUpV, kartHeading).add(kartPos);
+        _tmpVel.set(-nfX * (5 + speedNow * 0.25) + nrX * Math.sign(slipAngle || 1) * -3.5, 0, -nfZ * (5 + speedNow * 0.25) + nrZ * Math.sign(slipAngle || 1) * -3.5);
+        emitSparkBurst(_tmpV, _tmpVel, revTimer > 0 ? 1.35 : 1.0);
+      }
+      let aIdx = 0, hIdx = 0;
+      for (let i = 0; i < sparks.length; i++) {
+        const s = sparks[i];
+        if (!s.active) continue;
+        s.life += dt;
+        if (s.life >= s.maxLife) { s.active = false; continue; }
+        s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+        s.vy -= 14.5 * dt;
+        if (s.y < 0.03) { s.y = 0.03; s.vy = Math.abs(s.vy) * 0.45; s.vx *= 0.8; s.vz *= 0.8; }
+        sparkPosV.set(s.x, s.y, s.z);
+        sparkTargetV.set(s.x + s.vx * 0.05, s.y + s.vy * 0.05, s.z + s.vz * 0.05);
+        sparkLookM4.lookAt(sparkTargetV, sparkPosV, sparkUpV);
+        const stretch = Math.max(0.4, Math.hypot(s.vx, s.vy, s.vz) * 0.14) * s.scale * (1 - s.life / s.maxLife * 0.5);
+        sparkScaleV.set(1, 1, stretch);
+        sparkLookM4.scale(sparkScaleV);
+        sparkLookM4.setPosition(sparkPosV);
+        if (i < amberSparkCount) amberSparkMesh.setMatrixAt(aIdx++, sparkLookM4);
+        else hotSparkMesh.setMatrixAt(hIdx++, sparkLookM4);
+      }
+      amberSparkMesh.count = aIdx; amberSparkMesh.visible = aIdx > 0;
+      if (aIdx > 0) amberSparkMesh.instanceMatrix.needsUpdate = true;
+      hotSparkMesh.count = hIdx; hotSparkMesh.visible = hIdx > 0;
+      if (hIdx > 0) hotSparkMesh.instanceMatrix.needsUpdate = true;
+
+      for (let i = 0; i < airPetalCount; i++) {
+        const p = apData[i];
+        p.y -= p.vy * dt;
+        p.x += (p.vx + Math.sin(elapsed * 2.0 + p.ph) * 0.55) * dt;
+        p.z += (p.vz + Math.cos(elapsed * 1.6 + p.ph) * 0.45) * dt;
+        if (p.y < 0.05 || (p.x - kartPos.x) ** 2 + (p.z - kartPos.z) ** 2 > 58 * 58) spawnFromNearbyTree(p, kartPos);
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(elapsed * 2.4 + p.ph, elapsed * 1.7 + p.ph, p.ph);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        airPetals.setMatrixAt(i, dummy.matrix);
+      }
+      airPetals.instanceMatrix.needsUpdate = true;
+
+      // Live Cheering Spectator Wave (Distance LOD <=95m @ 30Hz) + Floating Blimp Cruise + 20Hz Shadows!
+      const updateCrowd = (frameIdx & 1) === 0;
+      for (const cg of crowdGroups) {
+        cg.lod.update(camera);
+        if (!updateCrowd || cg.lod.getCurrentLevel() !== 0) continue;
+        const bArr = cg.bodies.instanceMatrix.array;
+        const hArr = cg.heads.instanceMatrix.array;
+        const specs = cg.specs;
+        for (let i = 0; i < specs.length; i++) {
+          const sp = specs[i];
+          const hop = Math.abs(Math.sin(elapsed * 4.5 + sp.ph)) * 0.24;
+          bArr[i * 16 + 13] = sp.ly + 0.29 + hop;
+          hArr[i * 16 + 13] = sp.ly + 0.76 + hop;
+        }
+        cg.bodies.instanceMatrix.needsUpdate = true;
+        cg.heads.instanceMatrix.needsUpdate = true;
+      }
+      blimpGroup.position.x = 38 + Math.cos(elapsed * 0.08) * 58;
+      blimpGroup.position.y = 18.5 + Math.sin(elapsed * 0.6) * 0.8;
+      blimpGroup.position.z = -45 + Math.sin(elapsed * 0.08) * 95;
+      blimpGroup.rotation.y = -elapsed * 0.08;
+      blimp2Group.position.x = -140 + Math.cos(elapsed * 0.07 + 2.0) * 65;
+      blimp2Group.position.y = 19.5 + Math.cos(elapsed * 0.55) * 0.9;
+      blimp2Group.position.z = 195 + Math.sin(elapsed * 0.07 + 2.0) * 85;
+      blimp2Group.rotation.y = -elapsed * 0.07 + Math.PI;
+      for (let i = 0; i < balloonFleet.length; i++) {
+        const b = balloonFleet[i];
+        b.g.position.y = b.baseY + Math.sin(elapsed * 0.75 + b.ph) * 1.15;
+        b.g.position.x = b.baseX + Math.cos(elapsed * 0.25 + b.ph) * 1.4;
+        b.g.rotation.y = elapsed * 0.14 + b.ph;
+      }
+      for (let i = 0; i < camDrones.length; i++) {
+        const d = camDrones[i];
+        d.g.position.y = d.by + Math.sin(elapsed * 2.2 + d.ph) * 0.55;
+        d.g.position.x = d.bx + Math.sin(elapsed * 0.9 + d.ph) * 1.8;
+        d.g.rotation.y = elapsed * 0.6 + d.ph;
+      }
+
+      renderer.shadowMap.needsUpdate = (frameIdx % 3) === 0;
+      frameIdx++;
+      if (shadersOn) composer.render();
+      else {
+        renderer.render(scene, camera);
+        lastSceneCalls = renderer.info.render.calls;
+        lastSceneTris = renderer.info.render.triangles;
+      }
+
+      fpsFrames++; fpsTimer += dt;
+      if (fpsTimer >= 0.25) {
+        const fps = Math.round(fpsFrames / fpsTimer);
+        perfEl.textContent = `FPS: ${fps} | Draw Calls: ${lastSceneCalls} | Tris: ${lastSceneTris.toLocaleString()}`;
+        const kmh = Math.round(speedNow * 3.1);
+        const deg = Math.round(Math.abs(THREE.MathUtils.radToDeg(slipAngle)));
+        const isReverse = vFwd < -0.5;
+        const modeTxt = controlMode === 'manual' ? (isReverse ? 'REVERSE' : (handbrake ? 'MANUAL DRIFT!' : 'MANUAL RACE')) : 'AUTO DEMO';
+        telemEl.textContent = `Speed: ${kmh} km/h | Drift: ${deg}°${isDrifting ? ' (DRIFTING!)' : ''} | ${modeTxt}`;
+        driftPtsEl.textContent = `Drift Score: ${driftScore.toLocaleString()} pts${bestLap ? ' · Best Lap: ' + bestLap.toFixed(1) + 's' : ''}`;
+        const mins = Math.floor(lapTime / 60), secs = (lapTime % 60).toFixed(1).padStart(4, '0');
+        lapInfoEl.textContent = `LAP ${lapNum} · ${String(mins).padStart(2, '0')}:${secs}`;
+        drawMinimap();
+        fpsFrames = 0; fpsTimer = 0;
+      }
+    }
+    animate();
+  </script>
+</body>
+</html>
